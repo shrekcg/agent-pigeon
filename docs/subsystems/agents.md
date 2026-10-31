@@ -16,7 +16,7 @@
 | `attach(link)` | 有实时流的 Agent 在这里开始镜像，返回一个停止函数 |
 | `send(link, parts, { mode })` | `parts` 是文本、图片路径、文件路径；`mode` 为 `steer` 或 `queue`；返回 `{ steered?, queued?, ahead? }` |
 | `abort(link)`、`decide(link, toolCallId, decision)` | 停止当前运行、审批 |
-| `capabilities` | `create / steer / abort / approvals / sweep / mirrorsOwnSide`，控制台据此显示能力标签 |
+| `capabilities` | `create / steer / abort / approvals / sweep / mirrorsOwnSide`。控制台只把**真正有差异**的三项做成标签：`mirrorsOwnSide`（双向实时同步）、`steer`（运行中插话）、`approvals`（远程审批），目前只有 Penguin 有。`create`、`abort` 所有 Agent 都有，写在概览的「所有 Agent 都能做到」里，不再做标签 |
 
 运行事件：
 
@@ -62,11 +62,6 @@ Claude Code、Codex、Grok、DeepSeek、Pi 都是这一类。
   - 端口取自 `~/.penguin/data/server.lock`，token 取自 `api-token`，地址必须写 `http://localhost:<port>`。新版会拒绝 `127.0.0.1`，返回 401。
   - 输入走 `POST /api/sessions/:id/tasks`（`queueIfBusy`）或 `/steer`，输出用 `GET /api/sessions/:id/stream`（SSE）镜像。所以 Penguin 网页端里发起的轮次也会同步到渠道。
   - 用户消息先过 `sanitizeMirroredUserText`，去掉 harness 自己加的 `[tag]…[/tag]` 包装。
-- **Hermes**（`hermes.js`）：
-  - 走 Hermes Studio 的 agent bridge：Unix socket `/tmp/hermes-agent-bridge.sock`，一行 JSON 请求换一行 JSON 回复。
-  - 流程是 `chat` 拿到 run_id，然后轮询 `get_output`，支持 `steer`、`interrupt`、`approval_respond`。
-  - Studio 没开时 bridge 不存在，`available()` 会返回不可用。
-- **GrokBot**：Cursor 的「Sand」应用，智能体跑在远端网关，本机没有 API，只登记为不可用。
 
 ## 加一个 Agent
 

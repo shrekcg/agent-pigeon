@@ -15,9 +15,10 @@
 │  中枢  src/hub         绑定 · 路由 · /ht 指令 · 去重 · 巡检             │
 │           ↕ link.emit(运行事件) / send · abort · decide               │
 │  Agent src/agents      Penguin(HTTP+SSE) · Claude/Codex/Grok/DSH/Pi    │
-│                        （无界面续跑 + JSON 流）· Hermes(Unix socket)    │
+│                        （无界面续跑 + JSON 流）                      │
 │  API   src/api         控制台和 ht 命令背后的本地接口                  │
-│  Skill src/skills      把 feishu-topic 装进各 Agent                   │
+│  Skill src/skills      把 feishu-topic 装进各 Agent（缺了就自动装）    │
+│  更新  src/update      查 GitHub Releases、下载校验、替换并重启自己     │
 └──────────────────────────────────────────────────────────────────────┘
 数据：~/Library/Application Support/AgentPigeon（config、state、logs、inbox、workspaces）
 ```

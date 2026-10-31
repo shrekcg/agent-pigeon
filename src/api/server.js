@@ -20,7 +20,8 @@ import { CHANNELS } from "../channels/index.js";
 import { AGENT_IDS } from "../agents/index.js";
 import { agentLabel } from "../agents/base.js";
 import { displayTitle } from "../core/format.js";
-import { skillStatus, installSkill, uninstallSkill } from "../skills/install.js";
+import { skillStatus, installSkill, uninstallSkill, setSkillOptOut } from "../skills/install.js";
+import { updateStatus, checkForUpdate, installUpdate } from "../update/update.js";
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };
 
@@ -134,9 +135,22 @@ async function handle(hub, req, res) {
       hub.setPaused(false);
       return send(res, 200, { paused: false });
     case "POST /skills/install":
+      if (body.agent && body.agent !== "all") setSkillOptOut(body.agent, false);
       return send(res, 200, { result: installSkill(body.agent ?? "all") });
     case "POST /skills/uninstall":
+      if (body.agent && body.agent !== "all") setSkillOptOut(body.agent, true); // keep the auto-install away
       return send(res, 200, { result: uninstallSkill(body.agent ?? "all") });
+    case "POST /offline/clear":
+      return send(res, 200, { cleared: hub.store.clearOffline(body.id ?? null) });
+    case "GET /update":
+      return send(res, 200, updateStatus());
+    case "POST /update/check":
+      return send(res, 200, await checkForUpdate());
+    case "POST /update/install": {
+      // Exit code 76 tells the app to quit (the relaunch script then opens the new bundle).
+      const out = await installUpdate({ quit: () => void hub.shutdown("更新").finally(() => process.exit(76)) }).catch((err) => ({ error: String(err?.message ?? err) }));
+      return send(res, out.error ? 409 : 200, out);
+    }
     case "GET /logs": {
       let lines = [];
       try {
@@ -210,6 +224,8 @@ async function overview(hub) {
     paused: hub.isPaused(),
     startedAt: hub.startedAt.toISOString(),
     defaultAgent: hub.cfg.defaultAgent,
+    autoOfflineDays: hub.cfg.autoOfflineDays,
+    update: updateStatus(),
     dataDir: paths.appHome,
     agents: AGENT_IDS.map((id) => {
       const row = agents.find((a) => a.id === id);
@@ -221,7 +237,6 @@ async function overview(hub) {
         ok: row?.ok ?? false,
         reason: row ? row.reason : "已关闭",
         capabilities: row?.capabilities ?? {},
-        bindings: row?.topics ?? 0,
         skill: skill ? { installable: skill.files.some((f) => f.rootExists), installed: skill.installed, current: skill.current } : null,
       };
     }),
@@ -238,15 +253,26 @@ async function overview(hub) {
         sessionId: b.sessionId,
         cwd: b.cwd,
         createdAt: b.createdAt,
+        lastActiveAt: b.lastActiveAt ?? b.createdAt,
         running: hub.views.get(b.id)?.taskState === "running",
       }))
-      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
+      .sort((a, b) => String(b.lastActiveAt).localeCompare(String(a.lastActiveAt))),
+    offline: hub.store.offlineBindings().map((b) => ({
+      id: b.id,
+      channel: b.channel,
+      agent: b.agent,
+      display: displayTitle(b.agent, b.title),
+      sessionId: b.sessionId,
+      cwd: b.cwd,
+      offlineAt: b.offlineAt,
+      offlineReason: b.offlineReason,
+    })),
   };
 }
 
 /**
  * The window's settings: `{ channel?: {id, enabled?, perSession?}, agent?: {id, enabled?},
- * defaultAgent? }`. Writes config.json; a change the running engine cannot take live asks
+ * defaultAgent?, autoOfflineDays? }`. Writes config.json; a change the running engine cannot take live asks
  * for a restart.
  */
 function applySettings(hub, patch) {
@@ -255,6 +281,14 @@ function applySettings(hub, patch) {
   if (typeof patch.defaultAgent === "string" && AGENT_IDS.includes(patch.defaultAgent)) {
     raw.defaultAgent = patch.defaultAgent;
     hub.cfg.defaultAgent = patch.defaultAgent;
+  }
+  if (patch.autoOfflineDays !== undefined) {
+    const days = Math.floor(Number(patch.autoOfflineDays));
+    if (Number.isFinite(days) && days >= 0 && days <= 3650) {
+      raw.autoOfflineDays = days;
+      hub.cfg.autoOfflineDays = days;
+      void hub.sweepIdle().catch((err) => log("闲置巡检失败", err?.message ?? err));
+    }
   }
   const ch = patch.channel;
   if (ch && CHANNELS[ch.id]?.make) {

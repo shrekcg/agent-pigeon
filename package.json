@@ -1,9 +1,9 @@
 {
   "name": "agent-pigeon",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "Agent 信鸽：把本机 AI Agent（Claude Code、Codex、Grok、DeepSeek Harness、Pi、PenguinHarness、Hermes）的会话接到飞书，一个会话一个话题。",
+  "description": "Agent 信鸽：把本机 AI Agent（Claude Code、Codex、Grok、DeepSeek Harness、Pi、PenguinHarness）的会话接到飞书，一个会话一个话题。",
   "license": "MIT",
   "engines": { "node": ">=22.5" },
   "dependencies": {

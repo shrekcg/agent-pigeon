@@ -6,7 +6,7 @@
  *        ↕  inbound / views
  *   hub — bindings (channel place ↔ agent session), routing, commands
  *        ↕  link.emit(run events) / send · abort · decide
- *   agents (Penguin, Codex, Claude, Grok, DeepSeek, Pi, Hermes)
+ *   agents (Penguin, Codex, Claude, Grok, DeepSeek, Pi)
  *
  * One engine per user: a pid file guards against a second copy (two engines would both hold
  * the Feishu long connection and answer every message twice).
@@ -17,11 +17,12 @@ import { paths, migrateLegacyHome } from "./core/paths.js";
 import { log } from "./core/log.js";
 import { loadConfig } from "./core/config.js";
 import { VERSION } from "./core/version.js";
-import { buildAgents } from "./agents/index.js";
+import { buildAgents, AGENT_IDS } from "./agents/index.js";
 import { buildChannels } from "./channels/index.js";
 import { Hub } from "./hub/hub.js";
 import { startAdmin } from "./api/server.js";
-import { refreshInstalledSkills } from "./skills/install.js";
+import { startUpdateChecks } from "./update/update.js";
+import { refreshInstalledSkills, ensureSkills } from "./skills/install.js";
 
 function alive(pid) {
   try {
@@ -74,13 +75,24 @@ export async function serve() {
   for (const ch of buildChannels(cfg, hub)) hub.addChannel(ch);
   await startAdmin(hub);
   await hub.start();
-  // A new app version ships a new skill template: keep installed copies current.
-  if (owner) try {
-    const n = refreshInstalledSkills();
-    if (n > 0) log("已更新各 Agent 里的 Skill", n, "份");
-  } catch (err) {
-    log("更新 Skill 失败", err?.message ?? err);
+  // A new app version ships a new skill template, and an agent installed later has no skill
+  // yet: keep installed copies current and fill the gaps, now and every few minutes.
+  if (owner) {
+    const keepSkills = () => {
+      try {
+        const n = refreshInstalledSkills();
+        if (n > 0) log("已更新各 Agent 里的 Skill", n, "份");
+        const added = ensureSkills({ disabled: AGENT_IDS.filter((id) => !hub.agents.has(id)) });
+        if (added.length > 0) log("已自动给这些 Agent 装上 Skill", added.join(","));
+      } catch (err) {
+        log("维护 Skill 失败", err?.message ?? err);
+      }
+    };
+    keepSkills();
+    const timer = setInterval(keepSkills, 10 * 60_000);
+    if (typeof timer.unref === "function") timer.unref();
   }
+  if (owner) startUpdateChecks();
   const rows = await hub.agentRows();
   log(
     `引擎已启动 v${VERSION} · 渠道=${[...hub.channels.values()].map((c) => `${c.label}(${c.isolation})`).join(",") || "无"} · Agent=${rows

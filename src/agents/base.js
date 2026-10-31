@@ -36,8 +36,6 @@ export const AGENT_LABELS = {
   pi: "Pi",
   grok: "Grok",
   dsh: "DeepSeek",
-  hermes: "Hermes",
-  grokbot: "GrokBot",
 };
 
 export function agentLabel(agent) {

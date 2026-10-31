@@ -4,6 +4,7 @@
  *
  *   {
  *     "defaultAgent": "penguin",
+ *     "autoOfflineDays": 30,   // take a session offline after this many idle days; 0 = never
  *     "channels": {
  *       "feishu": { "enabled": true, "isolation": "thread"|"shared", "chatId": "oc_…",
  *                   "appId": "…", "appSecret": "…", "baseDomain": "…",
@@ -89,6 +90,7 @@ export function loadConfig() {
 
   return {
     defaultAgent: nonEmpty(raw.defaultAgent) ?? "penguin",
+    autoOfflineDays: Number.isFinite(Number(raw.autoOfflineDays)) && raw.autoOfflineDays !== null && raw.autoOfflineDays !== "" ? Math.max(0, Math.floor(Number(raw.autoOfflineDays))) : 30,
     channels,
     agents,
     uiPort: Number(raw.uiPort) || 47821,

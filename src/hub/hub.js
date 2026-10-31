@@ -17,6 +17,8 @@ import { isStopIntent, parseCommand, splitQueuePrefix } from "../core/commands.j
 import { runCommand } from "./commands.js";
 
 const SESSION_SWEEP_MS = 24 * 60 * 60_000;
+const IDLE_SWEEP_MS = 60 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 
 export class Hub {
   constructor({ cfg, agents, store = null }) {
@@ -57,6 +59,8 @@ export class Hub {
       }
     }
     await this.closeOpenCards("启动").catch((err) => log("启动收尾遗留卡片失败", err));
+    // Bindings from before activity tracking start their idle clock now, not at creation.
+    for (const b of this.store.bindings()) if (!b.lastActiveAt) this.store.updateBinding(b.id, { lastActiveAt: new Date().toISOString() });
     for (const b of this.store.bindings()) this.#activate(b);
     this.#startSweep();
   }
@@ -97,6 +101,7 @@ export class Hub {
   #onAgentEvent(bindingId, ev) {
     const b = this.store.binding(bindingId);
     if (!b) return;
+    if (ev.type === "run_start" || ev.type === "user_text" || ev.type === "message") this.store.touch(bindingId);
     if (ev.type === "session_id" && ev.sessionId && ev.sessionId !== b.sessionId) {
       this.store.updateBinding(bindingId, { sessionId: ev.sessionId });
       this.link(bindingId);
@@ -156,6 +161,7 @@ export class Hub {
     const channel = this.channels.get(b.channel);
     const open = this.store.openCards()[bindingId];
     if (open?.cardId && channel?.closeStaleCard) void channel.closeStaleCard(bindingId, { ...open, note: `${reason}，本卡在此冻结` });
+    this.store.markOffline(b, reason);
     this.store.removeBinding(bindingId);
     if (notify && channel) void channel.closed(b, reason);
     log("绑定已下线", bindingId, b.agent, b.sessionId, reason);
@@ -167,6 +173,8 @@ export class Hub {
   async inbound(channel, inbound) {
     if (this.store.seenBefore(inbound.messageId)) return; // platforms redeliver
     this.store.rememberSeen(inbound.messageId);
+    const here = this.#bindingOf(channel, inbound);
+    if (here) this.store.touch(here.id);
 
     const cmd = inbound.text !== null ? parseCommand(inbound.text) : null;
     if (cmd) {
@@ -184,6 +192,14 @@ export class Hub {
       return;
     }
     await channel.reply(inbound, { kind: "help", agents: await this.agentRows(), defaultAgent: this.cfg.defaultAgent });
+  }
+
+  #bindingOf(channel, inbound) {
+    try {
+      return channel.resolveBinding(inbound);
+    } catch {
+      return null;
+    }
   }
 
   async #toBinding(channel, binding, inbound) {
@@ -270,7 +286,7 @@ export class Hub {
         ok: st.ok,
         reason: st.reason ?? null,
         capabilities: a.capabilities,
-        topics: this.store.bindings().filter((b) => b.agent === id).length,
+        topics: this.store.bindings().filter((b) => b.agent === id).length, // /ht-agents card
       });
     }
     return rows;
@@ -304,12 +320,33 @@ export class Hub {
     }
   }
 
-  /** A binding whose session is archived or deleted can never take a message: take it offline. */
+  /**
+   * Two patrols. Daily: a binding whose session is archived or deleted can never take a
+   * message, take it offline. Hourly: a binding idle for `cfg.autoOfflineDays` goes offline.
+   */
   #startSweep() {
     const tick = () => void this.sweep().catch((err) => log("会话巡检失败", err?.message ?? err));
+    const idle = () => void this.sweepIdle().catch((err) => log("闲置巡检失败", err?.message ?? err));
     tick();
-    const timer = setInterval(tick, SESSION_SWEEP_MS);
-    if (typeof timer.unref === "function") timer.unref();
+    idle();
+    for (const [fn, ms] of [[tick, SESSION_SWEEP_MS], [idle, IDLE_SWEEP_MS]]) {
+      const timer = setInterval(fn, ms);
+      if (typeof timer.unref === "function") timer.unref();
+    }
+  }
+
+  /** Takes offline every binding idle longer than `autoOfflineDays` (0 = never). */
+  async sweepIdle(now = Date.now()) {
+    const days = Number(this.cfg.autoOfflineDays) || 0;
+    if (days <= 0) return 0;
+    let closed = 0;
+    for (const b of this.store.bindings()) {
+      if (this.views.get(b.id)?.taskState === "running") continue;
+      if (now - this.store.lastActive(b) < days * DAY_MS) continue;
+      if (await this.unbind(b.id, { reason: `${days} 天无活动` })) closed += 1;
+    }
+    if (closed > 0) log("闲置巡检：已下线", closed, "个");
+    return closed;
   }
 
   async sweep() {

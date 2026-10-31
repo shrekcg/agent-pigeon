@@ -45,13 +45,14 @@ Agent 信鸽（Agent Pigeon）是一个 macOS 菜单栏应用。它把你电脑�
 | <img src="app/web/icons/grok.svg" width="16" alt="Grok 标志"> Grok | `grok --resume --output-format streaming-json` | | | |
 | <img src="app/web/icons/dsh.svg" width="16" alt="DeepSeek Harness 标志"> DeepSeek Harness | `dsh --profile headless --json` | | | |
 | <img src="app/web/icons/pi.svg" width="16" alt="Pi 标志"> Pi | `pi -p --mode json --session` | | | |
-| <img src="app/web/icons/hermes.svg" width="16" alt="Hermes 标志"> Hermes | Hermes Studio 的 agent bridge | | ✓ | ✓ |
 
 所有 Agent 都支持这些操作：从飞书新建会话、接入已有会话、流式过程卡、结论卡、发「停」中断、收发图片和文件、运行中排队。
 
 命令行类 Agent（Claude Code、Codex、Grok、DeepSeek、Pi）的工作方式是：信鸽在后台让同一个会话续跑一轮。所以只有从飞书发起的轮次会显示在话题里，你在 Agent 自己窗口里打的字不会出现。不要在两边同时对同一个会话说话。
 
-GrokBot 的智能体运行在云端，本机没有可调用的接口，所以暂时接不了。
+Hermes 和 GrokBot 暂不支持（Hermes 的本机运行时已不在，GrokBot 的智能体跑在云端、没有本机接口）。
+
+本机装了上述 Agent 之一，信鸽会自动给它装上「接入飞书」Skill；在设置里可以设置闲置多少天后自动下线会话，也可以一键检查并更新信鸽自己。
 
 ## 渠道
 
@@ -163,7 +164,6 @@ npm run dev
 
 - 目前只支持 Apple 芯片（arm64）的 Mac。Intel 版用 `ARCH=x64 scripts/build-app.sh` 应该能打出来，但还没有验证过。
 - 命令行类 Agent 只同步从渠道发起的轮次，见上文「支持的 Agent」。
-- Hermes 需要 Hermes Studio 在运行。
 - 没装 PenguinHarness 时，飞书凭据要手动写进 `config.json`，App 里还没有填写凭据的界面。
 
 ## 文档

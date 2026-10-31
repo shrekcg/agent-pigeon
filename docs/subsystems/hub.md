@@ -64,9 +64,18 @@
 
 括号可以用 `〈〉`、`《》`、`<>`、`＜＞` 中的任意一种。开头的全角 `／` 也认。
 
-## 巡检
+## 下线与巡检
 
-启动时跑一次，之后每 24 小时跑一次（`SESSION_SWEEP_MS`）。只检查 `capabilities.sweep` 为真的 Agent，目前只有 PenguinHarness。会话被删除或归档后，对应绑定自动下线，并在渠道里留一条说明。
+`hub.unbind(id, {reason})` 是所有下线的唯一出口：停掉镜像和视图、冻结还开着的卡片、把绑定写进 `state.offline`（时间 + 原因）、删除绑定、在渠道里留一条说明。手动（控制台、`/ht-close`）、会话被删、会话归档、闲置自动下线都走它。详见 [决策 0006](../decisions/0006-offline-lifecycle.md)。
+
+两个巡检：
+
+| 巡检 | 频率 | 条件 | 原因文字 |
+| --- | --- | --- | --- |
+| `sweep()` | 启动时 + 每 24 小时（`SESSION_SWEEP_MS`） | 只看 `capabilities.sweep` 为真的 Agent（目前只有 PenguinHarness）；会话被删除或归档 | 会话已被删除 / 会话已归档 |
+| `sweepIdle()` | 启动时 + 每小时（`IDLE_SWEEP_MS`） | `cfg.autoOfflineDays > 0`，且距最后活动超过该天数，且当前没有在运行 | N 天无活动 |
+
+最后活动 = 绑定的 `lastActiveAt`（渠道入站、Agent 的 `run_start`/`user_text`/`message` 事件会更新，一分钟内最多写一次），没有就用 `createdAt`。引擎启动时给还没有该字段的旧绑定补上当前时间，避免升级后一次性全部下线。
 
 ## 状态（`state.json`）
 
@@ -77,6 +86,7 @@
 | `seen` | 最近 500 条入站消息 ID |
 | `sentTexts` | 最近注入的文字（用来过滤回显） |
 | `openCards` | 还没收尾的流式卡片（用来在重启后收尾） |
+| `offline` | 下线记录：绑定去掉 `address` 后加 `offlineAt`、`offlineReason`，最多保留最近 200 条；重新接入同一会话时自动清掉对应记录 |
 
 写入方式是先写临时文件再改名，整个文件重写。
 
@@ -91,6 +101,8 @@
 - 共享模式按引用路由和 `/ht-use`；
 - 自己注入的文字不回显；
 - 停止和下线；
+
+`test/lifecycle.test.mjs`：下线留痕与重新接入后清除、活动时间节流、闲置巡检（超期下线、未超期保留、0 为关闭）、Skill 自动安装。
 - 渠道的 Agent 放行名单。
 
 `test/commands.test.mjs` 覆盖指令解析。

@@ -3,6 +3,8 @@
  * per agent and written into that agent's own skills directory, so saying “把这个对话接入飞书”
  * in any agent runs `ht open` with that agent's session id.
  *
+ * The app keeps this in step by itself (`ensureSkills`): an agent that is present but has no
+ * skill gets it, unless the user removed it by hand (`skillOptOut` in config.json).
  * Installed copies carry a marker line; uninstall removes only files with the marker, and a
  * pre-existing hand-written skill of the same name is backed up once before it is replaced.
  */
@@ -10,6 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { paths, htCommand } from "../core/paths.js";
+import { readRawConfig, writeRawConfig } from "../core/config.js";
 
 const MARKER = "<!-- installed-by: agent-pigeon -->";
 // Markers of earlier releases ("Agent 桥" v0.3, the v0.2 relay), so their copies are upgraded.
@@ -42,11 +45,6 @@ export const SKILL_TARGETS = {
   grok: { dirs: () => [path.join(home, ".grok", "skills")], session: "$GROK_SESSION_ID", note: CLI_NOTE("Grok") },
   dsh: { dirs: () => [path.join(home, ".dsh", "skills")], session: "$DSH_SESSION_ID", note: CLI_NOTE("DeepSeek Harness") },
   pi: { dirs: () => [path.join(home, ".pi", "agent", "skills")], session: "$PI_SESSION_ID", note: CLI_NOTE("Pi") },
-  hermes: {
-    dirs: () => [path.join(home, ".hermes", "skills")],
-    session: "latest",
-    note: "- Hermes 没有把会话 ID 暴露给命令行，`latest` 表示“Hermes 最近活跃的会话”，接入前确认就是当前这个对话。Hermes 的运行时需要 Hermes Studio 开着。",
-  },
 };
 
 function render(agent) {
@@ -159,4 +157,36 @@ export function refreshInstalledSkills() {
     n += installSkill(s.agent).filter((r) => r.ok).length;
   }
   return n;
+}
+
+/** Agents whose skill the user removed on purpose: the automatic install leaves them alone. */
+export function skillOptOut() {
+  const list = readRawConfig().skillOptOut;
+  return Array.isArray(list) ? list.filter((x) => typeof x === "string") : [];
+}
+
+export function setSkillOptOut(agent, optOut) {
+  const raw = readRawConfig();
+  const set = new Set(skillOptOut());
+  if (optOut) set.add(agent);
+  else set.delete(agent);
+  raw.skillOptOut = [...set];
+  writeRawConfig(raw);
+}
+
+/**
+ * Installs the skill into every agent that is present on this machine (its config root
+ * exists), is not switched off in the app, and has no copy of ours yet. Returns the agents
+ * it installed into. Cheap enough to run at start-up and every few minutes.
+ */
+export function ensureSkills({ disabled = [] } = {}) {
+  const skip = new Set([...skillOptOut(), ...disabled]);
+  const done = [];
+  for (const s of skillStatus()) {
+    if (skip.has(s.agent)) continue;
+    // A hand-written skill of the same name is the user's: only fill empty slots.
+    if (!s.files.some((f) => f.rootExists && !f.exists)) continue;
+    if (installSkill(s.agent).some((r) => r.ok)) done.push(s.agent);
+  }
+  return done;
 }

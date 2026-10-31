@@ -25,7 +25,6 @@
 | Grok | `~/.grok/skills/feishu-topic/` | `$GROK_SESSION_ID` |
 | DeepSeek Harness | `~/.dsh/skills/feishu-topic/` | `$DSH_SESSION_ID` |
 | Pi | `~/.pi/agent/skills/feishu-topic/` | `$PI_SESSION_ID` |
-| Hermes | `~/.hermes/skills/feishu-topic/` | `latest`（Hermes 不暴露会话 ID，接入的是最近活跃的会话） |
 | PenguinHarness | 每个 agent 的 `agent_state/skills/feishu-topic/` | `$PENGUIN_SESSION_ID` |
 
 会话 ID 变量都在 2026-10-29 实测过：让各个 Agent 自己执行 `env | grep`。
@@ -38,6 +37,11 @@
 - 目标位置已经有一个**不是自己装的**同名 Skill 时，先备份成 `SKILL.md.bak-before-bridge`，只备份一次。
 - 卸载只删带标记的文件；有备份就还原，没有备份就把空目录也删掉。
 - **自动升级**：App 每次启动都会调用 `refreshInstalledSkills()`，把内容和当前模板不一致的副本重写一遍。所以 App 升级或改名后，各 Agent 里的命令路径会自动跟着变。
+- **自动安装**：`ensureSkills()` 在引擎启动时和之后每 10 分钟运行一次，给「配置根目录存在、没有同名 Skill、没在 App 里关闭」的 Agent 装上。三个例外：
+  1. 目标位置已有同名的手写 Skill：不碰（只有用户在控制台点「安装 Skill」才会备份并替换）；
+  2. 用户在控制台卸载过：`config.json` 的 `skillOptOut` 记下，不再自动装；再点「安装 Skill」会清除；
+  3. Agent 在 App 里被关闭：不装。
+  控制台上因此正常情况下看不到「安装 Skill」，只在自动安装没覆盖到时（例如刚装完 Agent、还没到 10 分钟）显示。
 - 开发模式（设置了 `AP_HOME`，或者不是从 `.app` 里运行）不会改写已安装的 Skill。
 
 ## 改模板时要注意

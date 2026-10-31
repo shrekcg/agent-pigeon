@@ -11,6 +11,10 @@
  * - `sentTexts`: texts the hub injected into sessions, so an agent stream echoing them back
  *   is not mirrored as an own-side message.
  * - `openCards`: binding id → a streaming card a crash may have left live.
+ * - `offline`: id → the record of a binding taken offline (`{ …binding minus address,
+ *   offlineAt, offlineReason }`), newest 200 kept. Offline bindings route nothing; the record
+ *   only lets the app list what went offline, when and why. `lastActiveAt` on a live binding
+ *   (last inbound / run, written at most once a minute) drives the inactivity auto-offline.
  *
  * v1 state (Feishu + Penguin only: `maps` keyed by threadId) is migrated on load. Writes are
  * atomic (tmp + rename); the file is small enough to rewrite whole.
@@ -22,8 +26,10 @@ import { paths } from "./paths.js";
 const SEEN_MAX = 500;
 const SENT_MAX = 80;
 const SENT_TTL_MS = 10 * 60 * 1000;
+const OFFLINE_MAX = 200;
+const TOUCH_EVERY_MS = 60_000;
 
-const empty = () => ({ version: 2, bindings: {}, active: {}, seen: [], sentTexts: [], openCards: {} });
+const empty = () => ({ version: 2, bindings: {}, active: {}, seen: [], sentTexts: [], openCards: {}, offline: {} });
 
 /** v1 → v2: every Feishu topic mapping becomes a thread-mode Feishu binding. */
 export function migrate(parsed) {
@@ -35,6 +41,7 @@ export function migrate(parsed) {
       seen: Array.isArray(parsed.seen) ? parsed.seen : [],
       sentTexts: Array.isArray(parsed.sentTexts) ? parsed.sentTexts : [],
       openCards: parsed.openCards && typeof parsed.openCards === "object" ? parsed.openCards : {},
+      offline: parsed.offline && typeof parsed.offline === "object" ? parsed.offline : {},
     };
   }
   const out = empty();
@@ -103,7 +110,49 @@ export class Store {
 
   putBinding(b) {
     this.data.bindings[b.id] = b;
+    delete this.data.offline[b.id];
+    // Re-attaching a session that went offline retires its old record.
+    if (b.sessionId) {
+      for (const [id, o] of Object.entries(this.data.offline)) if (o.agent === b.agent && o.channel === b.channel && o.sessionId === b.sessionId) delete this.data.offline[id];
+    }
     this.save();
+  }
+
+  /** Stamps the binding's last activity (throttled: the state file is rewritten whole). */
+  touch(id, now = Date.now()) {
+    const b = this.data.bindings[id];
+    if (!b) return;
+    const last = Date.parse(b.lastActiveAt ?? "");
+    if (Number.isFinite(last) && now - last < TOUCH_EVERY_MS) return;
+    b.lastActiveAt = new Date(now).toISOString();
+    this.save();
+  }
+
+  /** When the binding was last used: last activity, else when it was created. */
+  lastActive(b) {
+    const t = Date.parse(b.lastActiveAt ?? "") || Date.parse(b.createdAt ?? "");
+    return Number.isFinite(t) ? t : 0;
+  }
+
+  /** Records `b` as offline (call before removeBinding). */
+  markOffline(b, reason, now = new Date()) {
+    const { address: _address, ...rest } = b;
+    this.data.offline[b.id] = { ...rest, offlineAt: now.toISOString(), offlineReason: reason };
+    const ids = Object.keys(this.data.offline).sort((x, y) => String(this.data.offline[y].offlineAt).localeCompare(String(this.data.offline[x].offlineAt)));
+    for (const id of ids.slice(OFFLINE_MAX)) delete this.data.offline[id];
+    this.save();
+  }
+
+  offlineBindings() {
+    return Object.values(this.data.offline).sort((a, b) => String(b.offlineAt).localeCompare(String(a.offlineAt)));
+  }
+
+  /** Forgets offline records: one id, or all when `id` is null. Returns how many. */
+  clearOffline(id = null) {
+    const ids = id ? (id in this.data.offline ? [id] : []) : Object.keys(this.data.offline);
+    for (const k of ids) delete this.data.offline[k];
+    if (ids.length) this.save();
+    return ids.length;
   }
 
   /** Merges fields into a binding; false when it is unknown. */

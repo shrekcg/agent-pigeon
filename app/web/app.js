@@ -2,7 +2,7 @@
 // API. Inside the app, the native shell sets `window.AP_NATIVE` and offers `webkit.messageHandlers.ap`.
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const native = window.webkit?.messageHandlers?.ab ?? null;
+const native = window.webkit?.messageHandlers?.ap ?? null;
 if (native) document.body.classList.add("native");
 
 // Logos: brand marks from LobeHub Icons (MIT), magpie (MIT), simple-icons (CC0), Ant Design
@@ -14,8 +14,6 @@ const LOGOS = {
   grok: { src: "icons/grok.svg", mono: true },
   dsh: { src: "icons/dsh.svg" },
   pi: { src: "icons/pi.svg", mono: true },
-  hermes: { src: "icons/hermes.svg", mono: true },
-  grokbot: { src: "icons/grokbot.svg", mono: true },
   feishu: { src: "icons/feishu.png", bleed: true },
   dingtalk: { src: "icons/dingtalk.svg" },
   qq: { src: "icons/qq.svg" },
@@ -29,17 +27,26 @@ const AGENT_NOTES = {
   grok: "命令行续跑（grok --resume）",
   dsh: "命令行续跑（dsh headless）",
   pi: "命令行续跑（pi --session）",
-  hermes: "Hermes Studio 的 agent bridge",
-  grokbot: "智能体运行在云端，本机没有可调用的接口",
 };
 
+// Only real per-agent differences become tags. What every agent does (new session, stop,
+// attachments, streaming card, conclusion card) is described once, in the overview card.
 const CAPS = [
-  ["mirrorsOwnSide", "双向实时"],
+  ["mirrorsOwnSide", "双向实时同步"],
   ["steer", "运行中插话"],
   ["approvals", "远程审批"],
-  ["abort", "可中断"],
-  ["create", "可新建"],
 ];
+
+const COMMON_CAPS = [
+  ["流式过程卡", "思考、工具调用和进度实时更新，结束后收成结论卡"],
+  ["新建与接入会话", "在渠道里新建会话，或把已有会话接进来"],
+  ["随时停止", "发「停」或点卡片按钮，中断本轮运行"],
+  ["排队发言", "会话忙时发言自动排队，轮到再开始"],
+  ["图片与文件", "收发图片和文件，Agent 产出的文件回传到渠道"],
+  ["会话管理", "改名、下线，按会话或共用一个对话两种隔离方式"],
+];
+
+const AUTO_OFFLINE_CHOICES = [[0, "从不"], [7, "7 天"], [14, "14 天"], [30, "30 天"], [60, "60 天"], [90, "90 天"]];
 
 function logo(id, size = "") {
   const l = LOGOS[id];
@@ -123,10 +130,15 @@ function renderOverview() {
         <div class="col mid"><b>Agent 信鸽</b><div class="hint">${ch?.perSession ? "一个会话一个话题" : "所有会话进同一个对话"}</div></div>
         <div class="arrow">⇄</div>
         <div class="col">
-          <div class="logos">${data.agents.filter((a) => a.id !== "grokbot").map((a) => logo(a.id)).join("")}</div>
+          <div class="logos">${data.agents.map((a) => logo(a.id)).join("")}</div>
           <div class="hint">本机 Agent</div>
         </div>
       </div>
+    </div>
+    <div class="section">
+      <h2>所有 Agent 都能做到</h2>
+      <div class="list">${COMMON_CAPS.map(([n, d]) => `<div class="row"><div class="who"><div class="name">${n}</div><div class="sub">${d}</div></div></div>`).join("")}</div>
+      <p class="hint">只有部分 Agent 才有的能力（双向实时同步、运行中插话、远程审批）在「Agent」页以标签标出。命令行类 Agent 只同步从渠道发起的轮次。</p>
     </div>
     <div class="section">
       <h2>怎么接入</h2>
@@ -176,31 +188,30 @@ function renderAgents() {
       const sub = a.ok ? AGENT_NOTES[a.id] ?? "" : a.reason ?? AGENT_NOTES[a.id] ?? "";
       const skill = a.skill?.installable
         ? a.skill.installed
-          ? `<button class="btn ghost" data-skill-un="${a.id}" title="卸载 Skill">已装 Skill</button>`
-          : `<button class="btn" data-skill="${a.id}">安装 Skill</button>`
+          ? `<button class="btn ghost" data-skill-un="${a.id}" title="卸载 Skill，之后不会再自动安装">已装 Skill</button>`
+          : `<button class="btn" data-skill="${a.id}" title="正常情况下会自动安装；点这里立即安装">安装 Skill</button>`
         : "";
-      const supported = a.id !== "grokbot";
+      const isDefault = a.id === data.defaultAgent;
+      const def = !a.enabled
+        ? ""
+        : isDefault
+          ? `<span class="tag accent">默认</span>`
+          : `<button class="btn ghost" data-default="${a.id}" title="在飞书里发 /ht 新建会话时使用">设为默认</button>`;
       return `
         <div class="row ${a.enabled ? "" : "dim"}">${logo(a.id, "lg")}
           <div class="who">
-            <div class="name"><span>${esc(a.label)}</span>${state}${a.bindings ? `<span class="tag accent">${a.bindings} 个会话</span>` : ""}</div>
+            <div class="name"><span>${esc(a.label)}</span>${state}</div>
             <div class="sub">${esc(sub)}</div>
             ${caps && a.enabled ? `<div class="caps">${caps}</div>` : ""}
           </div>
-          <div class="end">${a.enabled && supported ? skill : ""}${supported ? switchEl(a.enabled, `data-agent="${a.id}" aria-label="启用${esc(a.label)}"`) : ""}</div>
+          <div class="end">${def}${a.enabled ? skill : ""}${switchEl(a.enabled, `data-agent="${a.id}" aria-label="启用${esc(a.label)}"`)}</div>
         </div>`;
     })
     .join("");
-  const def = data.agents.filter((a) => a.enabled && a.id !== "grokbot");
   return `
     ${restartBanner()}
     <div class="section"><div class="list">${rows}</div>
-      <p class="hint">Skill 装进对应 Agent 的 skills 目录后，在那个 Agent 里说「把这个对话接入飞书」即可一行命令接入。命令行类 Agent 只同步从渠道发起的轮次。</p>
-    </div>
-    <div class="section"><h2>默认 Agent</h2>
-      <div class="list"><div class="row"><div class="who"><div class="name"><span>在飞书里发 /ht 新建会话时使用</span></div></div>
-        <div class="end"><select class="btn" id="defaultAgent">${def.map((a) => `<option value="${a.id}" ${a.id === data.defaultAgent ? "selected" : ""}>${esc(a.label)}</option>`).join("")}</select></div>
-      </div></div>
+      <p class="hint">检测到本机装了某个 Agent，会自动给它装上「接入飞书」Skill；手动卸载后不会再自动装。之后在那个 Agent 里说「把这个对话接入飞书」即可一行命令接入。</p>
     </div>`;
 }
 
@@ -208,19 +219,35 @@ function bindingRow(b) {
   return `
     <div class="row">${logo(b.agent)}
       <div class="who">
-        <div class="name"><span>${esc(b.display)}</span>${b.running ? `<span class="dot-run" title="运行中"></span>` : ""}</div>
+        <div class="name"><span>${esc(b.display)}</span>${b.running ? `<span class="dot-run" title="运行中"></span>` : `<span class="tag ok">在线</span>`}</div>
         <div class="sub"><span class="mono">${esc(b.sessionId ?? "首条消息后生成")}</span>${b.cwd ? ` · ${esc(b.cwd.replace(/^\/Users\/[^/]+/, "~"))}` : ""}</div>
       </div>
-      <div class="end"><span class="hint">${ago(b.createdAt)}</span><button class="btn ghost danger" data-close="${esc(b.id)}">下线</button></div>
+      <div class="end"><span class="hint">${ago(b.lastActiveAt ?? b.createdAt)}活跃</span><button class="btn ghost danger" data-close="${esc(b.id)}">下线</button></div>
+    </div>`;
+}
+
+function offlineRow(b) {
+  return `
+    <div class="row dim">${logo(b.agent)}
+      <div class="who">
+        <div class="name"><span>${esc(b.display)}</span><span class="tag">已下线</span></div>
+        <div class="sub">${esc(b.offlineReason ?? "")} · <span class="mono">${esc(b.sessionId ?? "")}</span></div>
+      </div>
+      <div class="end"><span class="hint">${ago(b.offlineAt)}下线</span></div>
     </div>`;
 }
 
 function renderSessions() {
-  if (data.bindings.length === 0) {
-    return `<div class="list"><div class="empty"><b>还没有接入的会话</b>在任一 Agent 里说「把这个对话接入飞书」，或在飞书里给机器人发 /ht。</div></div>`;
-  }
-  return `<div class="section"><div class="list">${data.bindings.map(bindingRow).join("")}</div>
-    <p class="hint">下线后渠道里会留一条说明，原 Agent 会话不受影响；在那个话题里再发消息会新建一个会话。</p></div>`;
+  const days = data.autoOfflineDays;
+  const live = data.bindings.length
+    ? `<div class="section"><h2>在线 · ${data.bindings.length}</h2><div class="list">${data.bindings.map(bindingRow).join("")}</div>
+        <p class="hint">下线后渠道里会留一条说明，原 Agent 会话不受影响；要接回，在渠道发 /ht〈ID 前缀〉。${days ? `闲置 ${days} 天的会话会自动下线（可在设置里调整）。` : "自动下线已关闭（可在设置里开启）。"}</p></div>`
+    : `<div class="list"><div class="empty"><b>还没有接入的会话</b>在任一 Agent 里说「把这个对话接入飞书」，或在飞书里给机器人发 /ht。</div></div>`;
+  const off = data.offline?.length
+    ? `<div class="section"><h2>已下线 · ${data.offline.length}</h2><div class="list">${data.offline.slice(0, 30).map(offlineRow).join("")}</div>
+        <p class="hint"><button class="btn ghost" data-offline-clear="1">清除记录</button></p></div>`
+    : "";
+  return live + off;
 }
 
 function renderSettings() {
@@ -229,16 +256,44 @@ function renderSettings() {
     <div class="section"><h2>通用</h2><div class="list">
       <div class="row"><div class="who"><div class="name"><span>登录时启动</span></div><div class="sub">开机后在菜单栏常驻，飞书消息随时能送到 Agent</div></div>
         <div class="end">${native ? switchEl(window.AP_NATIVE?.loginItem === true, 'data-native="loginItem"') : `<span class="hint">仅 App 内可用</span>`}</div></div>
+      <div class="row"><div class="who"><div class="name"><span>闲置自动下线</span></div><div class="sub">会话超过这么久没有任何活动，就自动下线并在渠道里留说明；不影响原 Agent 会话</div></div>
+        <div class="end"><select class="btn" id="autoOffline">${AUTO_OFFLINE_CHOICES.map(([d, l]) => `<option value="${d}" ${d === data.autoOfflineDays ? "selected" : ""}>${l}</option>`).join("")}${AUTO_OFFLINE_CHOICES.some(([d]) => d === data.autoOfflineDays) ? "" : `<option value="${data.autoOfflineDays}" selected>${data.autoOfflineDays} 天</option>`}</select></div></div>
       <div class="row"><div class="who"><div class="name"><span>暂停转发</span></div><div class="sub">暂停期间渠道消息不送进会话，指令仍可用</div></div>
         <div class="end">${switchEl(data.paused, 'data-pause="1"')}</div></div>
     </div></div>
     <div class="section"><h2>引擎</h2><div class="list">
       <div class="row"><div class="who"><div class="name"><span>版本</span></div><div class="sub">v${esc(data.version)} · 启动于 ${esc(new Date(data.startedAt).toLocaleString())}</div></div>
         <div class="end"><button class="btn" data-act="restart">重启引擎</button></div></div>
+      ${updateRow()}
       <div class="row"><div class="who"><div class="name"><span>数据目录</span></div><div class="sub mono">${esc(data.dataDir)}</div></div>
         <div class="end">${native ? `<button class="btn" data-native-open="data">在访达中显示</button>` : ""}</div></div>
     </div></div>
     <div class="section"><h2>日志</h2><div class="list"><div class="log" id="log">加载中…</div></div></div>`;
+}
+
+function updateRow() {
+  const u = data.update ?? {};
+  const busy = ["checking", "downloading", "verifying", "installing", "restarting"].includes(u.phase);
+  const phaseText = { checking: "正在检查…", downloading: `正在下载 ${u.progress != null ? Math.round(u.progress * 100) + "%" : ""}`, verifying: "正在校验…", installing: "正在安装…", restarting: "正在重启…" }[u.phase];
+  let sub;
+  let btn;
+  if (busy) {
+    sub = phaseText;
+    btn = `<button class="btn" disabled>${esc(phaseText)}</button>`;
+  } else if (u.error) {
+    sub = u.error;
+    btn = `<button class="btn" data-act="update-check">重新检查</button>`;
+  } else if (u.available && u.latest) {
+    const notes = u.latest.notes ? ` · ${esc(u.latest.notes.split("\n").find((l) => l.trim()) ?? "")}` : "";
+    sub = `有新版本 v${esc(u.latest.version)}${notes}`;
+    btn = u.canInstall && u.latest.installable
+      ? `<button class="btn primary" data-act="update-install">下载并更新</button>`
+      : `<button class="btn" data-native-url="${esc(u.latest.page)}">${u.canInstall ? "到发布页下载" : "查看发布页"}</button>`;
+  } else {
+    sub = u.checkedAt ? `已是最新版本 · ${ago(u.checkedAt)}检查` : "尚未检查";
+    btn = `<button class="btn" data-act="update-check">检查更新</button>`;
+  }
+  return `<div class="row"><div class="who"><div class="name"><span>软件更新</span></div><div class="sub">当前 v${esc(data.version)} · ${sub}</div></div><div class="end">${btn}</div></div>`;
 }
 
 async function loadLogs() {
@@ -299,6 +354,23 @@ document.addEventListener("click", async (e) => {
       toast("已保存，之后新开的会话按新方式隔离");
     } else if (t.dataset.agent) {
       await settings({ agent: { id: t.dataset.agent, enabled: t.getAttribute("aria-checked") !== "true" } });
+    } else if (t.dataset.default) {
+      await settings({ defaultAgent: t.dataset.default });
+      toast("已设为默认 Agent");
+    } else if (t.dataset.offlineClear) {
+      await api("POST", "/offline/clear", {});
+      await load();
+    } else if (t.dataset.act === "update-check") {
+      toast("正在检查更新…");
+      await api("POST", "/update/check");
+      await load();
+    } else if (t.dataset.act === "update-install") {
+      if (!confirm("下载并更新到新版本？更新期间 App 会重启，飞书消息会短暂中断。")) return;
+      api("POST", "/update/install").then(load).catch((err) => toast(`更新失败：${err.message}`));
+      toast("开始下载更新…");
+      setTimeout(load, 800);
+    } else if (t.dataset.nativeUrl) {
+      native?.postMessage({ action: "openURL", value: t.dataset.nativeUrl });
     } else if (t.dataset.skill) {
       const r = await api("POST", "/skills/install", { agent: t.dataset.skill });
       toast(r.result.some((x) => x.ok) ? "已安装 Skill" : "安装失败");
@@ -335,9 +407,9 @@ document.addEventListener("click", async (e) => {
 });
 
 document.addEventListener("change", async (e) => {
-  if (e.target.id === "defaultAgent") {
-    await settings({ defaultAgent: e.target.value });
-    toast("已设为默认 Agent");
+  if (e.target.id === "autoOffline") {
+    await settings({ autoOfflineDays: Number(e.target.value) });
+    toast(Number(e.target.value) ? `闲置 ${e.target.value} 天后自动下线` : "已关闭自动下线");
   }
 });
 
@@ -359,3 +431,7 @@ void load();
 setInterval(() => {
   if (!document.hidden) void load();
 }, 5000);
+// While an update downloads the progress should move faster than the 5 s refresh.
+setInterval(() => {
+  if (data?.update && ["downloading", "verifying", "installing"].includes(data.update.phase) && !document.hidden) void load();
+}, 1000);

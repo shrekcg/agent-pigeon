@@ -24,7 +24,7 @@ const USAGE = `用法（ht）：
   ht agents                                                           本机各 Agent 是否可用
   ht skills [install|uninstall|status] [--agent <id>|all]             「接入飞书」Skill
   ht status | pause | resume | ui
-Agent：penguin codex claude grok dsh pi hermes（不写 --agent 时按当前环境变量推断）`;
+Agent：penguin codex claude grok dsh pi（不写 --agent 时按当前环境变量推断）`;
 
 export async function runHt(argv) {
   const cmd = argv[0] ?? "help";

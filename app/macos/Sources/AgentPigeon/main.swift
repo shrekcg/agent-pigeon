@@ -92,6 +92,12 @@ final class Engine {
         process = nil
         stdin = nil
         if quitting { return }
+        // 76 = an update was installed: quit so the relaunch script can open the new bundle.
+        if code == 76 {
+            quitting = true
+            NSApp.terminate(nil)
+            return
+        }
         // 75 = the engine asked for a restart (settings changed); anything else is a crash.
         // Crash loops back off: at most 5 restarts a minute.
         let now = Date()
@@ -367,6 +373,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch msg["action"] as? String {
         case "loginItem": setLoginItem((msg["value"] as? Bool) ?? !loginItemEnabled)
         case "reveal": NSWorkspace.shared.activateFileViewerSelecting([engine.dataDir])
+        case "openURL":
+            if let str = msg["value"] as? String, let url = URL(string: str), url.scheme == "https", url.host == "github.com" {
+                NSWorkspace.shared.open(url)
+            }
         case "drag": window.dragFromWeb()
         default: break
         }

@@ -20,6 +20,7 @@ Agent 信鸽.app/Contents/
   - stdin 用一根管道，App 退出时管道关闭，引擎读到 EOF 就自行退出。
 - **重启策略**：
   - 引擎退出码为 75 时，0.3 秒后重启（这是界面请求的重启）；
+  - 退出码为 76 时，外壳自己退出（这是自更新已把新 App 换进位置，由 `relaunch.sh` 负责重新打开）；
   - 其他退出码视为崩溃，2 秒后重启；
   - 一分钟内崩溃超过 5 次就停止重试，并在窗口里显示原因。
   - 引擎写出 `ui.port` 才算启动完成，20 秒还没写出就算超时。
@@ -36,7 +37,7 @@ Agent 信鸽.app/Contents/
 - **登录项**：
   - 用 `SMAppService.mainApp` 管理，第一次启动时默认打开；
   - 如果是登录时被系统拉起的，就不弹窗口。
-- **和页面的通信**：页面通过 `webkit.messageHandlers.ap` 发消息，目前有 `loginItem`、`reveal`、`drag` 三种；外壳调用 `window.apNativeChanged(...)` 通知页面。
+- **和页面的通信**：页面通过 `webkit.messageHandlers.ap` 发消息，目前有 `loginItem`、`reveal`、`drag`、`openURL`（只放行 `https://github.com/…`）四种；外壳调用 `window.apNativeChanged(...)` 通知页面。
 
 ## 引擎的编译
 
@@ -53,13 +54,15 @@ Agent 信鸽.app/Contents/
 
 | 路由 | 作用 |
 | --- | --- |
-| `GET /api/overview` | 控制台用到的全部数据：版本、Agent、渠道、绑定、Skill |
-| `POST /api/settings` | `{ channel: {id, enabled?, perSession?}, agent: {id, enabled?}, defaultAgent? }`，写入 `config.json`；需要重启时返回 `restart: true` |
+| `GET /api/overview` | 控制台用到的全部数据：版本、Agent、渠道、在线绑定、已下线记录、闲置下线天数、更新状态、Skill |
+| `POST /api/settings` | `{ channel: {id, enabled?, perSession?}, agent: {id, enabled?}, defaultAgent?, autoOfflineDays? }`，写入 `config.json`；需要重启时返回 `restart: true` |
 | `POST /api/restart` | 引擎以退出码 75 退出，由外壳重新拉起 |
 | `GET /api/sessions?agent=` | 某个 Agent 的会话列表，带绑定信息 |
 | `POST /api/open`、`/api/close`、`/api/ask` | `ht open`、`ht close`、`ht ask` 背后的接口 |
 | `POST /api/pause`、`/api/resume` | 暂停、恢复转发 |
-| `POST /api/skills/install`、`/api/skills/uninstall` | 安装、卸载 Skill |
+| `POST /api/skills/install`、`/api/skills/uninstall` | 安装、卸载 Skill（卸载会写 `skillOptOut`，安装会清除） |
+| `POST /api/offline/clear` | 清除「已下线」记录（`{id?}`，不传清全部） |
+| `GET /api/update`、`POST /api/update/check`、`POST /api/update/install` | 更新状态、检查、下载并更新；安装成功后引擎以退出码 76 退出。详见 [决策 0007](../decisions/0007-self-update.md) |
 | `GET /api/logs` | 最近 200 行日志 |
 | `POST /api/_debug/event` | 合成一条渠道事件，用来自测 |
 

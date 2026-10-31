@@ -1,38 +1,23 @@
 /**
  * The agent registry: every adapter this relay knows, built from `config.agents.<id>`
- * (`enabled: false` turns one off). Adding an agent = one adapter file + one line here.
+ * (`enabled: false` turns one off). Adding an agent = one adapter file + one line here
+ * (+ its skill target in skills/install.js and its logo in app/web). The key order is the
+ * order the app lists them in: Penguin, the only one with live two-way sync, goes last.
  */
-import { AgentAdapter } from "./base.js";
 import { PenguinAdapter } from "./penguin.js";
 import { CodexAdapter } from "./codex.js";
 import { ClaudeAdapter } from "./claude.js";
 import { GrokAdapter } from "./grok.js";
 import { DshAdapter } from "./dsh.js";
 import { PiAdapter } from "./pi.js";
-import { HermesAdapter } from "./hermes.js";
-
-/**
- * GrokBot (Cursor's "Sand" app) runs its agent on a remote gateway and exposes no local
- * API, CLI or stream; there is nothing to drive from here.
- */
-class GrokBotAdapter extends AgentAdapter {
-  constructor(options) {
-    super("grokbot", options);
-  }
-  async available() {
-    return { ok: false, reason: "GrokBot 的智能体运行在云端，本机没有可调用的接口" };
-  }
-}
 
 const FACTORIES = {
-  penguin: (o) => new PenguinAdapter(o),
   codex: (o) => new CodexAdapter(o),
   claude: (o) => new ClaudeAdapter(o),
   grok: (o) => new GrokAdapter(o),
   dsh: (o) => new DshAdapter(o),
   pi: (o) => new PiAdapter(o),
-  hermes: (o) => new HermesAdapter(o),
-  grokbot: (o) => new GrokBotAdapter(o),
+  penguin: (o) => new PenguinAdapter(o),
 };
 
 export const AGENT_IDS = Object.keys(FACTORIES);

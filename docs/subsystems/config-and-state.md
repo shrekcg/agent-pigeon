@@ -15,6 +15,7 @@
 | `PAUSED` | 文件存在就表示暂停转发 |
 | `logs/engine.log` | 引擎日志，启动时超过 5MB 就轮转 |
 | `engine.stdout.log` | 外壳收集的引擎标准输出 |
+| `updates/` | 自更新的下载缓存、`relaunch.sh` 和 `relaunch.log` |
 | `inbox/<日期>/` | 渠道收到的附件 |
 | `workspaces/<agent>/` | 从渠道新建会话时的默认工作目录 |
 
@@ -25,6 +26,8 @@
 ```jsonc
 {
   "defaultAgent": "penguin",          // /ht 不带 @agent 时用哪个 Agent
+  "autoOfflineDays": 30,              // 会话闲置多少天自动下线；0 表示从不
+  "skillOptOut": ["claude"],          // 用户手动卸载过 Skill 的 Agent，不再自动安装（卸载时写入，安装时清除）
   "uiPort": 47821,
   "channels": {
     "feishu": {
@@ -40,15 +43,14 @@
     "codex":   { "enabled": true, "workspace": "~/…", "permission": "bypass|sandbox", "binary": "/abs/codex", "runTimeoutMinutes": 60 },
     "claude":  { "permissionMode": "bypassPermissions" },
     "grok":    { "permissionMode": "" },  // 空表示 --always-approve
-    "penguin": { "projectId": "default_project", "agentId": "default_agent", "workspace": "…" },
-    "hermes":  { "socket": "/tmp/hermes-agent-bridge.sock" }
+    "penguin": { "projectId": "default_project", "agentId": "default_agent", "workspace": "…" }
   }
 }
 ```
 
 v1 把 `chatId`、`appId`、`workspace`、`projectId`、`agentId` 写在顶层，现在仍然兼容。
 
-**控制台只改这几个字段**：`enabled`、`isolation`、`defaultAgent`。凭据这类 secret 只能手动编辑文件，`/api/overview` 也不会返回它们。
+**控制台只改这几个字段**：`enabled`、`isolation`、`defaultAgent`、`autoOfflineDays`（以及 `skillOptOut`，由 Skill 装卸维护）。凭据这类 secret 只能手动编辑文件，`/api/overview` 也不会返回它们。
 
 ## 首次启动的迁移（`migrateLegacyHome`）
 

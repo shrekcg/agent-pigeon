@@ -9,3 +9,5 @@
 | [0003](0003-native-shell-not-electron.md) | Mac App 用 Swift 外壳加 WKWebView 加 Bun 编译的引擎，不用 Electron |
 | [0004](0004-cli-agents-headless-resume.md) | 命令行类 Agent 用无界面续跑接入，只同步渠道发起的轮次 |
 | [0005](0005-one-isolation-switch.md) | 渠道只保留「按会话隔离」一个开关，基础能力不设开关 |
+| [0006](0006-offline-lifecycle.md) | 下线要留痕；闲置超过 N 天自动下线 |
+| [0007](0007-self-update.md) | 自更新：GitHub Releases + SHA-256 + 原位替换 + 失败回滚 |

@@ -14,7 +14,7 @@ body:
     attributes:
       label: 涉及的 Agent
       multiple: true
-      options: [PenguinHarness, Claude Code, Codex, Grok, DeepSeek Harness, Pi, Hermes, 与 Agent 无关]
+      options: [PenguinHarness, Claude Code, Codex, Grok, DeepSeek Harness, Pi, 与 Agent 无关]
   - type: input
     id: version
     attributes:
