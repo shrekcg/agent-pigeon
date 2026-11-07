@@ -87,5 +87,5 @@
 | 开发历史（不进仓库） | `~/Library/Application Support/AgentPigeon/dev-history/`：v1 交接文档和旧源码 |
 | 本地完整 git 历史 | 本地分支 `local-history`，不推送（早期提交里有本机数据） |
 | 当前绑定 | 4 个 Penguin 话题，2 个 Claude 话题（其中「[Claude] Agent 信鸽 开发」就是这个项目的开发会话） |
-| 本机已装版本 | v0.4.0（2026-11-01 装入：旧版经访达移入废纸篓，新版 `ditto` 拷入 `/Applications`）。启动后核对：6 个绑定全部保留，旧绑定的活动时间已补上，6 个 Agent 的 Skill 状态均为已装，默认 Agent 仍是 penguin，闲置自动下线 30 天，向真实 GitHub 查询更新返回「暂无 Release」且无报错 |
+| 本机已装版本 | v0.4.0（2026-11-01 装入：旧版经访达移入废纸篓，新版 `ditto` 拷入 `/Applications`）。启动后核对：6 个绑定全部保留，旧绑定的活动时间已补上，6 个 Agent 的 Skill 状态均为已装，默认 Agent 仍是 penguin，闲置自动下线 30 天，向真实 GitHub 查询更新返回「暂无 Release」且无报错。2026-11-07 重新打包换装（含 issue #1 和「接回」的修复）：旧版同样经访达移入废纸篓；启动后核对 6 个绑定、默认 penguin、30 天、端口 47821，界面脚本里确有新的「接回」逻辑 |
 | 唯一副本 | 2026-11-01 把 `dist/Agent 信鸽.app` 移入废纸篓，并用 `lsregister -u` 清掉 `~/.Trash` 和旧目录 `飞书Agent桥/dist` 的残留注册，现在 LaunchServices 里只有 `/Applications/Agent 信鸽.app` 一条。`dist/` 只留与已装版本一致的 DMG；0.3.0 的旧包和自更新测试造的 0.5.0 包已移入废纸篓（0.5.0 不是真版本，装上去就是降级） |
