@@ -108,6 +108,9 @@ export class AgentAdapter {
     throw new Error(`${this.label} 不支持远程审批`);
   }
 
+  /** The link's binding went offline: forget whatever is waiting for it (queued input). */
+  release() {}
+
   /** Stops everything this adapter runs (process exit). */
   async shutdown() {}
 }

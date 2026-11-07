@@ -50,7 +50,9 @@
 
 v1 把 `chatId`、`appId`、`workspace`、`projectId`、`agentId` 写在顶层，现在仍然兼容。
 
-**控制台只改这几个字段**：`enabled`、`isolation`、`defaultAgent`、`autoOfflineDays`（以及 `skillOptOut`，由 Skill 装卸维护）。凭据这类 secret 只能手动编辑文件，`/api/overview` 也不会返回它们。
+**控制台只改这几个字段**：`enabled`、`isolation`、`defaultAgent`、`autoOfflineDays`（以及 `skillOptOut`，由 Skill 装卸维护；控制台和 `ht skills install|uninstall --agent <id>` 都会写它）。凭据这类 secret 只能手动编辑文件，`/api/overview` 也不会返回它们。
+
+`defaultAgent`、`autoOfflineDays`、`isolation` 改了立即生效，不用重启：渠道不保存默认 Agent 的副本，`/ht` 每次都读当前值（某个渠道自己配了 `defaultAgent` 时以渠道的为准）。开关渠道或 Agent 需要重启引擎。
 
 ## 首次启动的迁移（`migrateLegacyHome`）
 

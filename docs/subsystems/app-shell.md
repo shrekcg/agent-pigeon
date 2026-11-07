@@ -62,6 +62,7 @@ Agent 信鸽.app/Contents/
 | `POST /api/pause`、`/api/resume` | 暂停、恢复转发 |
 | `POST /api/skills/install`、`/api/skills/uninstall` | 安装、卸载 Skill（卸载会写 `skillOptOut`，安装会清除） |
 | `POST /api/offline/clear` | 清除「已下线」记录（`{id?}`，不传清全部） |
+| `POST /api/offline/restore` | 接回一条下线记录（`{id}`），走 `hub.restore`；拒绝时返回 409 和原因。`/api/overview` 的每条下线记录带 `reattach`，即在渠道里手动接回的指令 |
 | `GET /api/update`、`POST /api/update/check`、`POST /api/update/install` | 更新状态、检查、下载并更新；安装成功后引擎以退出码 76 退出。详见 [决策 0007](../decisions/0007-self-update.md) |
 | `GET /api/logs` | 最近 200 行日志 |
 | `POST /api/_debug/event` | 合成一条渠道事件，用来自测 |
@@ -75,6 +76,10 @@ Agent 信鸽.app/Contents/
   - 支持深色模式；
   - 不用 emoji，标志都是真实图标，来源见 `THIRD_PARTY_NOTICES.md`。
 - 每 5 秒刷新一次数据，页面不可见时停止刷新。
+  - 数据和上次一样就不重绘页面（最多一分钟强制重绘一次，让「N 分钟前」跟上）。
+  - 页面里有下拉框、输入框正在使用时不重绘：重绘会把打开的下拉框换成新元素，用户选的值就丢了。
+  - 用户点了按钮、改了设置之后强制重绘。
+  - 设置页的日志只在本来就停在底部时才跟随新行。
 - 渠道只有一个开关：「按会话隔离」。基础能力（流式卡、审批、媒体）没有开关。钉钉、QQ、微信只显示「即将支持」。
 
 ## 验证

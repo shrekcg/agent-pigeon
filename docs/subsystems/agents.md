@@ -16,6 +16,7 @@
 | `attach(link)` | 有实时流的 Agent 在这里开始镜像，返回一个停止函数 |
 | `send(link, parts, { mode })` | `parts` 是文本、图片路径、文件路径；`mode` 为 `steer` 或 `queue`；返回 `{ steered?, queued?, ahead? }` |
 | `abort(link)`、`decide(link, toolCallId, decision)` | 停止当前运行、审批 |
+| `release(link)` | 绑定下线时由中枢调用：丢掉为这个 link 排着的输入。默认什么都不做 |
 | `capabilities` | `create / steer / abort / approvals / sweep / mirrorsOwnSide`。控制台只把**真正有差异**的三项做成标签：`mirrorsOwnSide`（双向实时同步）、`steer`（运行中插话）、`approvals`（远程审批），目前只有 Penguin 有。`create`、`abort` 所有 Agent 都有，写在概览的「所有 Agent 都能做到」里，不再做标签 |
 
 运行事件：
@@ -33,6 +34,9 @@ Claude Code、Codex、Grok、DeepSeek、Pi 都是这一类。
 - **只按 `\n` 切分输出**：Pi 的文档特别提醒，不要用 Node 的 readline，它也会在 U+2028 处切开。
 - **干净环境**：子进程只继承 HOME、USER、SHELL、LANG、TMPDIR 等少数变量，PATH 用固定的安全列表。原因是中继自己可能跑在某个 Agent 的会话里（例如开发时），子进程继承了 `CLAUDECODE`、`CLAUDE_CODE_*` 这些变量后，Claude Code 会被拒绝登录，返回「Not logged in」。
 - **排队**：运行中再收到消息就放进队列，等本轮结束后用同一个 link 发出下一轮，此时会话 ID 已经回写。
+  - **同一个会话任何时刻最多一个进程**。进程退出时，先取出排队的下一条并把会话标成「交接中」（`handoff`），再发 `run_end`，然后**立即**启动下一轮。交接期间到达的消息照样排队。以前用 50ms 定时器启动下一轮，空档里来的消息会再起一个进程（[issue #1](https://github.com/shrekcg/agent-pigeon/issues/1)）。
+  - 进程起不来（spawn 失败）时清空队列：后面的输入会以同样方式失败。
+  - 绑定下线（`release`）时清空队列，正在跑的一轮跑完为止，输出无处可去。
 - **停止**：用 `detached: true` 启动子进程，停止时对整个进程组发 SIGTERM，4 秒后发 SIGKILL。
 - **超时**：默认 60 分钟，`agents.<id>.runTimeoutMinutes` 可以改。
 - **工作目录**：
@@ -77,6 +81,6 @@ Claude Code、Codex、Grok、DeepSeek、Pi 都是这一类。
 npm test
 ```
 
-`test/adapters.test.mjs` 用 2026-10-29 实录的各家输出测解析。
+`test/adapters.test.mjs` 用 2026-10-29 实录的各家输出测解析。`test/cli-queue.test.mjs` 用真实子进程（`/bin/sh -c sleep`）测排队：交接瞬间来消息不会双开、下线后丢弃排队。
 
 真机冒烟：在控制台「Agent」页看状态。在飞书里 `/ht@<id>〈测试〉` 跑一轮，再发一句让它回忆上一轮的内容，确认续跑的是同一个会话。

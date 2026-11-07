@@ -157,6 +157,12 @@ export class Hub {
     this.stops.delete(bindingId);
     this.views.get(bindingId)?.stop();
     this.views.delete(bindingId);
+    const link = this.links.get(bindingId);
+    try {
+      if (link) this.agents.get(b.agent)?.release(link);
+    } catch (err) {
+      log("释放会话排队失败", bindingId, err?.message ?? err);
+    }
     this.links.delete(bindingId);
     const channel = this.channels.get(b.channel);
     const open = this.store.openCards()[bindingId];
@@ -166,6 +172,33 @@ export class Hub {
     if (notify && channel) void channel.closed(b, reason);
     log("绑定已下线", bindingId, b.agent, b.sessionId, reason);
     return true;
+  }
+
+  /**
+   * Brings an offline record back: the same session gets a new place in its channel (the old
+   * topic stays as it was). Refused when the session is gone or archived — the daily sweep
+   * would only take it offline again.
+   */
+  async restore(offlineId) {
+    const rec = this.store.offlineBindings().find((o) => o.id === offlineId);
+    if (!rec) throw new Error("没有这条下线记录");
+    if (!rec.sessionId) throw new Error("这个会话还没生成会话 ID，无法接回");
+    const adapter = this.agents.get(rec.agent);
+    if (!adapter) throw new Error(`Agent「${rec.agent}」未启用`);
+    const channel = this.channels.get(rec.channel);
+    if (!channel) throw new Error(`渠道「${rec.channel}」未启用`);
+    if (channel.status().ok === false) throw new Error(`渠道不可用：${channel.status().reason ?? rec.channel}`);
+    let session;
+    try {
+      session = await adapter.getSession(rec.sessionId);
+    } catch (err) {
+      throw new Error(`查不到这个会话：${String(err?.message ?? err).slice(0, 120)}`);
+    }
+    if (!session) throw new Error(`${adapter.label} 里已经没有这个会话，无法接回`);
+    if (session.archived) throw new Error("会话已归档，先在原 Agent 里取消归档");
+    const { binding, already } = await this.bind(channel, { agent: rec.agent, session, title: rec.title });
+    this.store.clearOffline(offlineId); // `bind` retires same-session records; an `already` hit needs this
+    return { binding, already };
   }
 
   // ——— inbound ——————————————————————————————————————————————————————————————————————————

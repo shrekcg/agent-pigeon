@@ -153,6 +153,16 @@ export function extractFilePaths(text) {
   return out;
 }
 
+/**
+ * Whether a bracketed `/ht〈…〉` name is really a session id or handle (`1a2b3c4d`, a uuid,
+ * `session-…`): older help texts told people to attach that way, and a title made only of
+ * hex digits is not something anyone types on purpose.
+ */
+export function looksLikeSessionRef(name) {
+  const s = String(name ?? "").trim();
+  return /^(session-)?[0-9a-f][0-9a-f-]{5,}$/i.test(s) && /\d/.test(s);
+}
+
 /** Finds one session among `sessions` by exact id, prefix, short handle, title, or "最近". */
 export function resolveSession(sessions, target) {
   if (!target) return null;

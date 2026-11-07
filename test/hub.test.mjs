@@ -171,6 +171,64 @@ test("stop words during a run stop it; /ht-close unbinds", async () => {
   assert.equal(hub.store.bindings().length, 0);
 });
 
+test("/ht〈ID〉 with an existing session's id attaches it instead of creating one", async () => {
+  const { hub, ch, agent } = setup("thread");
+  await hub.inbound(ch, msg("/ht@codex〈0000aaaa〉"));
+  const [b] = hub.store.bindings();
+  assert.equal(b.sessionId, "s-existing-0000aaaa");
+  assert.equal(b.title, "已有会话");
+  assert.equal(agent.sent.length, 0);
+  // An id-looking name nobody has is still a new session with that title.
+  await hub.inbound(ch, msg("/ht@codex〈1234abcd〉"));
+  assert.equal(hub.store.bindings().length, 2);
+  assert.equal(hub.store.bindings()[1].title, "1234abcd");
+});
+
+test("an offline record can be brought back; gone sessions and pending ones cannot", async () => {
+  const { hub, ch } = setup("thread");
+  await hub.inbound(ch, msg("/ht@codex 最近"));
+  const [b] = hub.store.bindings();
+  await hub.unbind(b.id, { reason: "手动下线" });
+  const [rec] = hub.store.offlineBindings();
+  const { binding, already } = await hub.restore(rec.id);
+  assert.equal(already, false);
+  assert.equal(binding.sessionId, "s-existing-0000aaaa");
+  assert.notEqual(binding.id, b.id); // a new place in the channel
+  assert.equal(hub.store.offlineBindings().length, 0);
+  await assert.rejects(hub.restore(rec.id), /没有这条下线记录/);
+
+  // A minted session the agent no longer lists, and one that never got an id.
+  await hub.inbound(ch, msg("/ht"));
+  const fresh = hub.store.bindings().find((x) => x.sessionId === null);
+  await hub.unbind(fresh.id);
+  await assert.rejects(hub.restore(fresh.id), /还没生成会话 ID/);
+  hub.store.putBinding({ ...binding, id: "fake:gone", sessionId: "s-gone-1" });
+  await hub.unbind("fake:gone");
+  await assert.rejects(hub.restore("fake:gone"), /已经没有这个会话/);
+});
+
+test("unbinding releases what the agent holds for the link", async () => {
+  const { hub, ch, agent } = setup("thread");
+  const released = [];
+  agent.release = (link) => released.push(link.bindingId);
+  await hub.inbound(ch, msg("/ht"));
+  const [b] = hub.store.bindings();
+  await hub.send(b.id, [{ type: "text", text: "开始" }]);
+  await hub.unbind(b.id);
+  assert.deepEqual(released, [b.id]);
+});
+
+test("channels read the default agent live, so a change in the window applies at once", async () => {
+  const { buildChannels } = await import("../src/channels/index.js");
+  const [feishu] = buildChannels({ defaultAgent: "codex", channels: { feishu: {} } }, null);
+  assert.equal(feishu.options.defaultAgent, undefined);
+  const { hub, ch } = setup("thread");
+  hub.cfg.defaultAgent = "penguin"; // not enabled in this hub
+  await hub.inbound(ch, msg("/ht"));
+  assert.equal(hub.store.bindings().length, 0);
+  assert.match(ch.replies.at(-1).text, /penguin/);
+});
+
 test("a channel's agent allow-list is enforced", async () => {
   const { hub, ch } = setup("thread");
   ch.options.allowedAgents = ["penguin"];

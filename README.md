@@ -77,7 +77,7 @@ Hermes 和 GrokBot 暂不支持（Hermes 的本机运行时已不在，GrokBot �
 3. 配置飞书应用：
    - 本机装过 PenguinHarness 并绑定过飞书机器人：信鸽会自动复用那份凭据，不用再配。
    - 没装：按 [docs/飞书应用配置.md](docs/飞书应用配置.md) 创建一个飞书自建应用，把 `appId`、`appSecret`、`chatId` 填进 `~/Library/Application Support/AgentPigeon/config.json`。
-4. 在「Agent」页，给要用的 Agent 点「安装 Skill」。
+4. 本机检测到的 Agent 会自动装上「接入飞书」Skill，在「Agent」页可以查看或卸载。
 
 > 没有用 Developer ID 签名的构建，第一次打开时 macOS 会拦下来。这时在「应用程序」里右键 App，选「打开」即可。
 
@@ -91,11 +91,11 @@ Hermes 和 GrokBot 暂不支持（Hermes 的本机运行时已不在，GrokBot �
 | --- | --- |
 | `/ht`、`/ht〈标题〉` | 用默认 Agent 新建会话并开话题 |
 | `/ht@codex〈标题〉` | 用指定 Agent 新建会话（`@claude`、`@grok`、`@dsh`、`@pi`、`@penguin`） |
-| `/ht@claude 最近`、`/ht@codex 〈ID前缀〉` | 接入已有会话 |
+| `/ht@claude 最近`、`/ht@codex 1a2b3c4d` | 接入已有会话（ID 前缀不加括号；加了括号是新建） |
 | `/ht-list@pi` | 列出某个 Agent 的会话 |
 | `/ht-agents` | 查看本机各 Agent 是否可用 |
 | `/ht-cn〈新名字〉` | 改话题标题 |
-| `/ht-close` | 下线话题（原 Agent 会话不受影响） |
+| `/ht-close` | 下线话题（原 Agent 会话不受影响；App 的「会话」页可一键接回） |
 | `/ht-use〈ID前缀〉` | 「按会话隔离」关闭时，切换当前会话 |
 | `/ht-help` | 指令帮助 |
 

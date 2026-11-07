@@ -53,8 +53,8 @@
 
 | 指令 | 种类 | 说明 |
 | --- | --- | --- |
-| `/ht`、`/ht〈标题〉`、`/ht@<agent>〈标题〉` | `new` | 新建会话，开一个位置。`@agent` 可以用别名，见 `agents/index.js` 的 `ALIASES` |
-| `/ht <ID前缀/最近>`、`/ht@<agent> <…>` | `attach` | 接入已有会话。可以按完整 ID、前缀、8 位短号、唯一的标题片段或「最近」查找 |
+| `/ht`、`/ht〈标题〉`、`/ht@<agent>〈标题〉` | `new` | 新建会话，开一个位置。`@agent` 可以用别名，见 `agents/index.js` 的 `ALIASES`。括号里的内容像会话 ID（`looksLikeSessionRef`：十六进制、含数字、至少 6 位）且该 Agent 确有这个会话时，按 `attach` 处理（旧版提示教过用户这样接回） |
+| `/ht <ID前缀/最近>`、`/ht@<agent> <…>` | `attach` | 接入已有会话。可以按完整 ID、前缀、8 位短号、唯一的标题片段或「最近」查找。**不加括号**，面向用户的提示统一用 `reattachCommand` 生成（`/ht@claude 1a2b3c4d`） |
 | `/ht-list[@agent]` | `list` | 列出某个 Agent 的会话 |
 | `/ht-agents` | `agents` | 各 Agent 是否可用 |
 | `/ht-cn〈名〉`、`/ht-cn〈ID〉〈名〉` | `rename` | 改名 |
@@ -66,7 +66,9 @@
 
 ## 下线与巡检
 
-`hub.unbind(id, {reason})` 是所有下线的唯一出口：停掉镜像和视图、冻结还开着的卡片、把绑定写进 `state.offline`（时间 + 原因）、删除绑定、在渠道里留一条说明。手动（控制台、`/ht-close`）、会话被删、会话归档、闲置自动下线都走它。详见 [决策 0006](../decisions/0006-offline-lifecycle.md)。
+`hub.unbind(id, {reason})` 是所有下线的唯一出口：停掉镜像和视图、调用适配器的 `release(link)`（命令行类 Agent 丢弃排队的消息，正在跑的一轮跑完为止）、冻结还开着的卡片、把绑定写进 `state.offline`（时间 + 原因）、删除绑定、在渠道里留一条说明（带手动接回的指令）。手动（控制台、`/ht-close`）、会话被删、会话归档、闲置自动下线都走它。详见 [决策 0006](../decisions/0006-offline-lifecycle.md)。
+
+`hub.restore(offlineId)` 把一条下线记录接回：用 `getSession` 确认会话还在且没归档，再走 `bind()` 在原渠道开一个新位置（旧话题保持原样），并清掉这条记录。会话还没有 ID、已不存在、已归档、Agent 或渠道未启用时拒绝并说明原因。控制台「已下线」的「接回」按钮调用它。
 
 两个巡检：
 
@@ -86,7 +88,7 @@
 | `seen` | 最近 500 条入站消息 ID |
 | `sentTexts` | 最近注入的文字（用来过滤回显） |
 | `openCards` | 还没收尾的流式卡片（用来在重启后收尾） |
-| `offline` | 下线记录：绑定去掉 `address` 后加 `offlineAt`、`offlineReason`，最多保留最近 200 条；重新接入同一会话时自动清掉对应记录 |
+| `offline` | 下线记录：绑定去掉 `address` 后加 `offlineAt`、`offlineReason`，最多保留最近 200 条；重新接入（含「接回」）同一会话时自动清掉对应记录 |
 
 写入方式是先写临时文件再改名，整个文件重写。
 
@@ -101,8 +103,9 @@
 - 共享模式按引用路由和 `/ht-use`；
 - 自己注入的文字不回显；
 - 停止和下线；
+- 渠道的 Agent 放行名单；
+- `/ht〈ID〉` 按接入处理、接回下线记录（含拒绝的情况）、下线时释放适配器的排队、默认 Agent 不在渠道里留副本。
 
 `test/lifecycle.test.mjs`：下线留痕与重新接入后清除、活动时间节流、闲置巡检（超期下线、未超期保留、0 为关闭）、Skill 自动安装。
-- 渠道的 Agent 放行名单。
 
 `test/commands.test.mjs` 覆盖指令解析。

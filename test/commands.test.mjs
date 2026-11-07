@@ -4,9 +4,20 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseCommand, splitQueuePrefix, isStopIntent, extractFilePaths, resolveSession } from "../src/core/commands.js";
+import { parseCommand, splitQueuePrefix, isStopIntent, extractFilePaths, resolveSession, looksLikeSessionRef } from "../src/core/commands.js";
 import { sanitizeMirroredUserText } from "../src/agents/penguin.js";
-import { handleOf, displayTitle } from "../src/core/format.js";
+import { handleOf, displayTitle, reattachCommand } from "../src/core/format.js";
+
+test("a bracketed name that is really a session id is recognised; titles are not", () => {
+  for (const s of ["1a2b3c4d", "0000aaaa", "019a2b3c-4d5e-7f00-8123-456789abcdef", "session-9f8e7d6c"]) assert.equal(looksLikeSessionRef(s), true, s);
+  for (const s of ["写周报", "deadbeef", "fix ci", "abc", "", "release-2026"]) assert.equal(looksLikeSessionRef(s), false, s);
+});
+
+test("the re-attach command has no brackets (brackets mean a new session)", () => {
+  const cmd = reattachCommand("claude", "019a2b3c-4d5e-7f00-8123-456789abcdef");
+  assert.equal(cmd, "/ht@claude 89abcdef");
+  assert.deepEqual(parseCommand(cmd), { kind: "attach", agent: "claude", target: "89abcdef" });
+});
 
 test("/ht family parses kind, agent and arguments", () => {
   const cases = [

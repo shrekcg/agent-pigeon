@@ -17,7 +17,9 @@ export function buildChannels(cfg, hub) {
   const out = [];
   for (const [id, spec] of Object.entries(CHANNELS)) {
     if (!spec.make) continue;
-    const options = { defaultAgent: cfg.defaultAgent, ...(cfg.channels?.[id] ?? {}) };
+    // No copy of the global default agent here: the hub reads `cfg.defaultAgent` live, so a
+    // change in the window applies at once (a channel's own `defaultAgent` still overrides).
+    const options = { ...(cfg.channels?.[id] ?? {}) };
     if (options.enabled === false) continue;
     out.push(spec.make(options, hub));
   }

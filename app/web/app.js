@@ -143,7 +143,7 @@ function renderOverview() {
     <div class="section">
       <h2>怎么接入</h2>
       <div class="list">
-        <div class="row"><div class="who"><div class="name">在任意 Agent 里说「把这个对话接入飞书」</div><div class="sub">需先在「Agent」页给它装上 Skill；话题标题形如 [Codex] 会话标题</div></div></div>
+        <div class="row"><div class="who"><div class="name">在任意 Agent 里说「把这个对话接入飞书」</div><div class="sub">检测到的 Agent 会自动装好 Skill（「Agent」页可查看）；话题标题形如 [Codex] 会话标题</div></div></div>
         <div class="row"><div class="who"><div class="name">在飞书里给机器人发 <span class="mono">/ht@codex〈标题〉</span></div><div class="sub">新建会话；<span class="mono">/ht@claude 最近</span> 接入已有会话，<span class="mono">/ht-help</span> 看全部指令</div></div></div>
       </div>
     </div>
@@ -227,13 +227,14 @@ function bindingRow(b) {
 }
 
 function offlineRow(b) {
+  const back = b.reattach ? `<button class="btn ghost" data-restore="${esc(b.id)}" title="为这个会话重新开一个话题；也可以在渠道里发 ${esc(b.reattach)}">接回</button>` : "";
   return `
     <div class="row dim">${logo(b.agent)}
       <div class="who">
         <div class="name"><span>${esc(b.display)}</span><span class="tag">已下线</span></div>
-        <div class="sub">${esc(b.offlineReason ?? "")} · <span class="mono">${esc(b.sessionId ?? "")}</span></div>
+        <div class="sub">${esc(b.offlineReason ?? "")}${b.reattach ? ` · 渠道里发 <span class="mono">${esc(b.reattach)}</span> 也能接回` : ""}</div>
       </div>
-      <div class="end"><span class="hint">${ago(b.offlineAt)}下线</span></div>
+      <div class="end"><span class="hint">${ago(b.offlineAt)}下线</span>${back}</div>
     </div>`;
 }
 
@@ -241,7 +242,7 @@ function renderSessions() {
   const days = data.autoOfflineDays;
   const live = data.bindings.length
     ? `<div class="section"><h2>在线 · ${data.bindings.length}</h2><div class="list">${data.bindings.map(bindingRow).join("")}</div>
-        <p class="hint">下线后渠道里会留一条说明，原 Agent 会话不受影响；要接回，在渠道发 /ht〈ID 前缀〉。${days ? `闲置 ${days} 天的会话会自动下线（可在设置里调整）。` : "自动下线已关闭（可在设置里开启）。"}</p></div>`
+        <p class="hint">下线后渠道里会留一条说明，原 Agent 会话不受影响；要接回，在下方「已下线」里点「接回」。${days ? `闲置 ${days} 天的会话会自动下线（可在设置里调整）。` : "自动下线已关闭（可在设置里开启）。"}</p></div>`
     : `<div class="list"><div class="empty"><b>还没有接入的会话</b>在任一 Agent 里说「把这个对话接入飞书」，或在飞书里给机器人发 /ht。</div></div>`;
   const off = data.offline?.length
     ? `<div class="section"><h2>已下线 · ${data.offline.length}</h2><div class="list">${data.offline.slice(0, 30).map(offlineRow).join("")}</div>
@@ -301,8 +302,13 @@ async function loadLogs() {
   if (!el) return;
   try {
     const { lines } = await api("GET", "/logs");
-    el.textContent = lines.slice(-80).join("\n") || "（暂无）";
-    el.scrollTop = el.scrollHeight;
+    const text = lines.slice(-80).join("\n") || "（暂无）";
+    if (el.textContent === text) return;
+    // Follow new lines only when the reader is already at the bottom.
+    const atBottom = el.dataset.loaded !== "1" || el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+    el.textContent = text;
+    el.dataset.loaded = "1";
+    if (atBottom) el.scrollTop = el.scrollHeight;
   } catch (err) {
     el.textContent = err.message;
   }
@@ -324,12 +330,32 @@ function setEngine(state, text) {
   e.querySelector("span").textContent = text;
 }
 
-async function load() {
+let lastJson = "";
+let renderedAt = 0;
+
+/**
+ * Refreshes the data; the page is rebuilt only when something changed (`force`: after an
+ * action of the user's), and never under a control in use — rebuilding swaps an open
+ * dropdown for a new element, and the choice made in it would be lost.
+ */
+async function load(force = false) {
   try {
-    data = await api("GET", "/overview");
+    const next = await api("GET", "/overview");
+    const json = JSON.stringify(next);
+    data = next;
     setEngine(data.paused ? "paused" : "ok", data.paused ? "转发已暂停" : `引擎运行中 · v${data.version}`);
+    const busy = document.activeElement?.closest?.("#page select, #page input, #page textarea");
+    // Unchanged data still re-renders once a minute, so "3 分钟前" keeps up.
+    const stale = Date.now() - renderedAt > 60_000;
+    if (!force && (busy || (json === lastJson && !stale))) {
+      if (view === "settings") void loadLogs();
+      return;
+    }
+    lastJson = json;
+    renderedAt = Date.now();
     render();
   } catch {
+    lastJson = "";
     setEngine("down", "引擎未运行");
   }
 }
@@ -337,7 +363,7 @@ async function load() {
 async function settings(patch) {
   const r = await api("POST", "/settings", patch);
   if (r.restart) restartPending = true;
-  await load();
+  await load(true);
 }
 
 document.addEventListener("click", async (e) => {
@@ -357,13 +383,26 @@ document.addEventListener("click", async (e) => {
     } else if (t.dataset.default) {
       await settings({ defaultAgent: t.dataset.default });
       toast("已设为默认 Agent");
+    } else if (t.dataset.restore) {
+      t.disabled = true;
+      try {
+        const r = await api("POST", "/offline/restore", { id: t.dataset.restore });
+        toast(r.already ? `「${r.display}」已经在线` : `已接回「${r.display}」`);
+      } catch (err) {
+        // The engine explains why it refused (session gone, archived, agent off).
+        toast(`接回失败：${err.message}`);
+      } finally {
+        t.disabled = false;
+      }
+      await load(true);
     } else if (t.dataset.offlineClear) {
+      if (!confirm("清除全部下线记录？清除后就不能在这里接回了。")) return;
       await api("POST", "/offline/clear", {});
-      await load();
+      await load(true);
     } else if (t.dataset.act === "update-check") {
       toast("正在检查更新…");
       await api("POST", "/update/check");
-      await load();
+      await load(true);
     } else if (t.dataset.act === "update-install") {
       if (!confirm("下载并更新到新版本？更新期间 App 会重启，飞书消息会短暂中断。")) return;
       api("POST", "/update/install").then(load).catch((err) => toast(`更新失败：${err.message}`));
@@ -374,21 +413,21 @@ document.addEventListener("click", async (e) => {
     } else if (t.dataset.skill) {
       const r = await api("POST", "/skills/install", { agent: t.dataset.skill });
       toast(r.result.some((x) => x.ok) ? "已安装 Skill" : "安装失败");
-      await load();
+      await load(true);
     } else if (t.dataset.skillUn) {
       if (!confirm("卸载这个 Agent 里的「接入飞书」Skill？")) return;
       await api("POST", "/skills/uninstall", { agent: t.dataset.skillUn });
       toast("已卸载");
-      await load();
+      await load(true);
     } else if (t.dataset.close) {
       const b = data.bindings.find((x) => x.id === t.dataset.close);
       if (!confirm(`下线「${b?.display ?? "会话"}」？渠道里会留一条说明，原会话不受影响。`)) return;
       await api("POST", "/close", { bindingId: t.dataset.close });
       toast("已下线");
-      await load();
+      await load(true);
     } else if (t.dataset.pause || t.id === "pauseBtn") {
       await api("POST", data.paused ? "/resume" : "/pause");
-      await load();
+      await load(true);
     } else if (t.dataset.act === "restart") {
       await api("POST", "/restart");
       restartPending = false;

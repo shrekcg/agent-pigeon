@@ -64,7 +64,7 @@ export function helpCard({ agents = [], defaultAgent = "penguin", isolation = "t
   const content = [
     `**/ht**　新建会话 + 开${where}（默认 Agent：${agentLabel(defaultAgent)}；想命名：\`/ht〈标题〉\`）`,
     "**/ht@codex**　用指定 Agent 新建（`/ht@claude〈标题〉` 同理）",
-    `**/ht 〈ID前缀〉** 或 **/ht@codex 最近**　给已有会话开${where}`,
+    `**/ht@codex 1a2b3c4d** 或 **/ht@codex 最近**　给已有会话开${where}（ID 前缀不加括号，加括号是新建）`,
     "**/ht-list** 或 **/ht-list@codex**　会话列表（含接入状态）",
     "**/ht-agents**　本机各 Agent 的接入状态",
     ...(isolation === "shared" ? ["**/ht-use 〈ID前缀〉**　切换当前对话的会话（回复某条消息也会发给它的会话）"] : []),
@@ -114,7 +114,7 @@ export function listCard({ agent, sessions, maps }) {
       { tag: "hr" },
       {
         tag: "note",
-        elements: [{ tag: "plain_text", content: `开话题：/ht@${agent} 〈ID前缀〉；新建：/ht@${agent}〈标题〉。` }],
+        elements: [{ tag: "plain_text", content: `开话题：/ht@${agent} 加上面的 ID（不加括号）；新建：/ht@${agent}〈标题〉。` }],
       },
     ],
   };

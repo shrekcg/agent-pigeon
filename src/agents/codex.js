@@ -18,6 +18,7 @@ import { byUpdatedDesc, isoFromMs } from "./base.js";
 const CODEX_HOME = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
 
 function openState() {
+  if (!fs.existsSync(CODEX_HOME)) return null;
   const candidates = fs
     .readdirSync(CODEX_HOME)
     .filter((f) => /^state_\d+\.sqlite$/.test(f))

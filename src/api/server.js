@@ -19,7 +19,7 @@ import { VERSION } from "../core/version.js";
 import { CHANNELS } from "../channels/index.js";
 import { AGENT_IDS } from "../agents/index.js";
 import { agentLabel } from "../agents/base.js";
-import { displayTitle } from "../core/format.js";
+import { displayTitle, reattachCommand } from "../core/format.js";
 import { skillStatus, installSkill, uninstallSkill, setSkillOptOut } from "../skills/install.js";
 import { updateStatus, checkForUpdate, installUpdate } from "../update/update.js";
 
@@ -142,6 +142,11 @@ async function handle(hub, req, res) {
       return send(res, 200, { result: uninstallSkill(body.agent ?? "all") });
     case "POST /offline/clear":
       return send(res, 200, { cleared: hub.store.clearOffline(body.id ?? null) });
+    case "POST /offline/restore": {
+      const out = await hub.restore(String(body.id ?? "")).catch((err) => ({ error: String(err?.message ?? err) }));
+      if (out.error) return send(res, 409, out);
+      return send(res, 200, { ok: true, bindingId: out.binding.id, display: displayTitle(out.binding.agent, out.binding.title), already: out.already });
+    }
     case "GET /update":
       return send(res, 200, updateStatus());
     case "POST /update/check":
@@ -266,6 +271,8 @@ async function overview(hub) {
       cwd: b.cwd,
       offlineAt: b.offlineAt,
       offlineReason: b.offlineReason,
+      // What to send in the channel to bring it back by hand.
+      reattach: b.sessionId ? reattachCommand(b.agent, b.sessionId) : null,
     })),
   };
 }
@@ -280,7 +287,7 @@ function applySettings(hub, patch) {
   let restart = false;
   if (typeof patch.defaultAgent === "string" && AGENT_IDS.includes(patch.defaultAgent)) {
     raw.defaultAgent = patch.defaultAgent;
-    hub.cfg.defaultAgent = patch.defaultAgent;
+    hub.cfg.defaultAgent = patch.defaultAgent; // channels read it live (see channels/index.js)
   }
   if (patch.autoOfflineDays !== undefined) {
     const days = Math.floor(Number(patch.autoOfflineDays));

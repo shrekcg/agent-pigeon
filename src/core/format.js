@@ -13,6 +13,14 @@ export function handleOf(sessionId) {
   return m ? m[1].toLowerCase() : s.slice(-8);
 }
 
+/**
+ * The channel command that attaches this session again: `/ht@claude 1a2b3c4d`. No brackets —
+ * `/ht〈…〉` names a NEW session.
+ */
+export function reattachCommand(agent, sessionId) {
+  return `/ht@${agent} ${handleOf(sessionId)}`;
+}
+
 export function displayTitle(agent, title) {
   return `[${agentLabel(agent)}] ${title ?? "新会话"}`;
 }

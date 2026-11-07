@@ -3,7 +3,7 @@
  * core/commands.js; rendering is the channel's `reply()`.
  */
 import { log } from "../core/log.js";
-import { resolveSession } from "../core/commands.js";
+import { looksLikeSessionRef, resolveSession } from "../core/commands.js";
 import { displayTitle, handleOf } from "../core/format.js";
 import { agentLabel } from "../agents/base.js";
 
@@ -69,6 +69,11 @@ async function newSession(hub, channel, cmd, inbound) {
     throw new Error("这个话题已经连着一个会话了。新开请回主对话发 /ht。");
   }
   const { id, adapter } = pickAgent(hub, channel, cmd.agent);
+  // `/ht〈1a2b3c4d〉` names an existing session far more often than a new one: attach it.
+  if (!cmd.firstInput && looksLikeSessionRef(cmd.name)) {
+    const sessions = await adapter.listSessions({ limit: 200 }).catch(() => []);
+    if (resolveSession(sessions, cmd.name)) return attach(hub, channel, { kind: "attach", agent: cmd.agent, target: cmd.name }, inbound);
+  }
   const st = await adapter.available();
   if (!st.ok) throw new Error(`${adapter.label} 现在不可用：${st.reason ?? "未知原因"}`);
   const session = await adapter.createSession({ title: cmd.name ?? null });
@@ -96,7 +101,7 @@ async function attach(hub, channel, cmd, inbound) {
       [
         `在 ${adapter.label} 里找不到会话：${cmd.target}`,
         "",
-        `· 看 ID：\`/ht-list@${id}\``,
+        `· 看 ID：\`/ht-list@${id}\`，再发 \`/ht@${id} <ID前缀>\`（不加括号）`,
         `· 想**新建**：用括号包住标题，例如 \`/ht@${id}〈文件测试〉\``,
       ].join("\n"),
     );
@@ -124,8 +129,7 @@ async function rename(hub, channel, cmd, inbound) {
 }
 
 async function close(hub, channel, cmd, inbound) {
-  let b = cmd.target ? await findByTarget(hub, cmd.target) : hereBinding(hub, channel, inbound);
-  if (!b && !cmd.target) b = hereBinding(hub, channel, inbound);
+  const b = cmd.target ? await findByTarget(hub, cmd.target) : hereBinding(hub, channel, inbound);
   if (!b) throw new Error("没找到要下线的会话。在话题内发 /ht-close，或在主对话发 /ht-close〈ID前缀〉。");
   const title = displayTitle(b.agent, b.title);
   await hub.unbind(b.id, { reason: "手动下线", notify: true });

@@ -1,6 +1,7 @@
 *.bun-build
 .DS_Store
 .dev-data/
+.relay/
 .playwright-mcp/
 .vmark/
 app/macos/.build/

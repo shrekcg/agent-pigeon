@@ -81,7 +81,7 @@ export class CliAdapter extends AgentAdapter {
     super(id, options);
     this.binaryName = id;
     this.capabilities = { create: true, steer: false, abort: true, approvals: false, sweep: false, mirrorsOwnSide: false };
-    /** key → { child, queue: parts[][], link, stopped } */
+    /** key → { child, handoff, queue: parts[][], link, stopped } */
     this.runs = new Map();
     this.runTimeoutMs = (Number(options.runTimeoutMinutes) || 60) * 60_000;
   }
@@ -133,14 +133,19 @@ export class CliAdapter extends AgentAdapter {
     return link.threadId;
   }
 
+  /** Busy: a process is running, or a finished run is handing over to its queued follow-up. */
+  #busy(run) {
+    return run?.child != null || run?.handoff === true;
+  }
+
   isRunning(link) {
-    return this.runs.get(this.key(link))?.child != null;
+    return this.#busy(this.runs.get(this.key(link)));
   }
 
   async send(link, parts) {
     const k = this.key(link);
     const run = this.runs.get(k);
-    if (run?.child) {
+    if (this.#busy(run)) {
       run.queue.push(parts);
       return { queued: true, ahead: run.queue.length - 1 };
     }
@@ -155,6 +160,18 @@ export class CliAdapter extends AgentAdapter {
     run.queue = [];
     killTree(run.child);
     return { running: true };
+  }
+
+  /**
+   * The binding went offline: queued follow-ups are dropped (nobody would see them). A run
+   * already going is left to finish its work; its output has nowhere to go.
+   */
+  release(link) {
+    const k = this.key(link);
+    const run = this.runs.get(k);
+    if (!run) return;
+    run.queue = [];
+    if (!this.#busy(run)) this.runs.delete(k);
   }
 
   #start(link, parts) {
@@ -172,6 +189,8 @@ export class CliAdapter extends AgentAdapter {
     try {
       child = spawn(this.binary, args, { cwd, env: cleanEnv(env), stdio: ["pipe", "pipe", "pipe"], detached: true });
     } catch (err) {
+      // Whatever was queued behind this run would fail the same way: drop it.
+      entry.queue = [];
       link.emit({ type: "run_start" });
       link.emit({ type: "failure", code: "spawn", message: String(err?.message ?? err) });
       link.emit({ type: "run_end" });
@@ -224,6 +243,11 @@ export class CliAdapter extends AgentAdapter {
       clearTimeout(timer);
       out.end();
       entry.child = null;
+      // The queued follow-up claims the session before anyone else can see it idle: input
+      // arriving while this run's end is reported queues behind it instead of starting a
+      // second process on the same session (issue #1).
+      const next = entry.queue.shift();
+      entry.handoff = next !== undefined;
       if (entry.stopped) link.emit({ type: "stopped" });
       else if (code !== 0 && !ctx.failure) {
         const f = this.exitFailure(code ?? signal, stderr.join(""));
@@ -231,10 +255,10 @@ export class CliAdapter extends AgentAdapter {
       }
       log(`${this.id} 运行结束`, link.threadId, `code=${code ?? signal}`);
       link.emit({ type: "run_end" });
-      const next = entry.queue.shift();
-      if (next) {
-        // The link may have learned its session id during this run: send the next on it.
-        setTimeout(() => this.#start(entry.link, next), 50);
+      if (next !== undefined) {
+        entry.handoff = false;
+        // The link learned its session id during this run (same object): resume on it.
+        this.#start(entry.link, next);
       }
     });
   }

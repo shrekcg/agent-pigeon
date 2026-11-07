@@ -120,15 +120,18 @@ export async function runHt(argv) {
     case "agents": {
       const r = await admin("GET", "/api/overview");
       if (r === null) return fail(NOT_RUNNING);
-      for (const a of r.data.agents) console.log(`  ${a.ok ? "[可用]" : "[不可用]"} ${a.id.padEnd(8)} ${a.ok ? `已接入 ${a.bindings} 个` : a.reason ?? ""}`);
+      const bound = (id) => (r.data.bindings ?? []).filter((b) => b.agent === id).length;
+      for (const a of r.data.agents) console.log(`  ${a.ok ? "[可用]" : "[不可用]"} ${a.id.padEnd(8)} ${a.ok ? `已接入 ${bound(a.id)} 个` : a.reason ?? ""}`);
       return 0;
     }
     case "skills": {
       const action = argv[1] && !argv[1].startsWith("--") ? argv[1] : "status";
       const which = flag("agent") ?? "all";
       // Works with the engine stopped too: the installer is plain file writes.
-      const { skillStatus, installSkill, uninstallSkill } = await import("../skills/install.js");
+      const { skillStatus, installSkill, uninstallSkill, setSkillOptOut, SKILL_TARGETS } = await import("../skills/install.js");
       if (action === "install" || action === "uninstall") {
+        // Same bookkeeping as the window: a removal by hand keeps the auto-install away.
+        if (SKILL_TARGETS[which]) setSkillOptOut(which, action === "uninstall");
         const results = action === "install" ? installSkill(which) : uninstallSkill(which);
         for (const r of results) console.log(`  ${r.ok ? "[ok]" : "[--]"} ${r.agent.padEnd(8)} ${r.path ?? ""}${r.ok ? "" : `（${r.reason}）`}`);
         return out(results.length === 0 ? "没有需要处理的。" : "");

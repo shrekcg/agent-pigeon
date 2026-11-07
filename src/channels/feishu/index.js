@@ -8,7 +8,7 @@
  * goes to the binding of the message it quotes, else to the chat's active binding.
  */
 import { log } from "../../core/log.js";
-import { displayTitle, handleOf } from "../../core/format.js";
+import { displayTitle, handleOf, reattachCommand } from "../../core/format.js";
 import { agentLabel } from "../../agents/base.js";
 import { Channel } from "../base.js";
 import { Feishu } from "./client.js";
@@ -156,9 +156,10 @@ export class FeishuChannel extends Channel {
     const a = binding?.address ?? {};
     const mid = a.rootMessageId ?? a.anchorMessageId;
     if (!mid) return;
+    const back = binding.sessionId ? `要接回这个会话，在主对话发 ${reattachCommand(binding.agent, binding.sessionId)}，或在 App 的「会话」页点「接回」。` : "";
     const text = a.shared
-      ? `「${displayTitle(binding.agent, binding.title)}」已下线（${reason}）。`
-      : `已下线（${reason}）：本话题不再连接任何会话。之后在这里发消息会新建一个会话；要接回旧会话，发 /ht〈ID前缀〉。`;
+      ? `「${displayTitle(binding.agent, binding.title)}」已下线（${reason}）。${back}`
+      : `已下线（${reason}）：本话题不再连接任何会话，之后在这里发消息会新建一个会话。${back}`;
     await this.feishu.replyText(mid, text, { replyInThread: !a.shared }).catch((err) => log("下线通知发送失败", binding.id, err?.message ?? err));
   }
 
